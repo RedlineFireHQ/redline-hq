@@ -101,9 +101,11 @@ export default function Sidebar({ translucent = false }: SidebarProps) {
       <div className="flex flex-col items-center border-b border-white/10 px-5 pt-8 pb-6">
 
         <img
-          src="/branding/images/redlinesidebarlogo.png"
-          alt="Redline HQ"
-          className="h-auto w-[220px]"
+          src={department?.logo_url || "/branding/images/redlinesidebarlogo.png"}
+          alt={department?.name || "Redline HQ"}
+          className={department?.logo_url
+            ? "h-auto max-h-[170px] w-[170px] object-contain"
+            : "h-auto w-[220px]"}
         />
 
         <div className="mt-4 text-center">
