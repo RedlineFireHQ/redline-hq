@@ -18,7 +18,7 @@ export type CurrentMemberResponseResult = {
     | {
         ok: true;
         member: Record<string, unknown>;
-        department: { id: string; name: string } | null;
+        department: { id: string; name: string; logo_url: string | null } | null;
         permissions: { personnel_management: boolean; reports_management: boolean };
       }
     | {
@@ -48,7 +48,7 @@ export async function buildCurrentMemberResponse(
 
   const departmentId = currentMember.departmentId ?? null;
 
-  let department: { id: string; name: string } | null = null;
+  let department: { id: string; name: string; logo_url: string | null } | null = null;
   let permissions = { personnel_management: false, reports_management: false };
 
   if (departmentId) {
@@ -61,7 +61,7 @@ export async function buildCurrentMemberResponse(
         p_department_id: departmentId,
         p_permission_key: "reports_management",
       }),
-      supabase.from("departments").select("id, name").eq("id", departmentId).maybeSingle(),
+      supabase.from("departments").select("id, name, logo_url").eq("id", departmentId).maybeSingle(),
     ]);
 
     permissions = {
@@ -71,7 +71,13 @@ export async function buildCurrentMemberResponse(
 
     const departmentName =
       typeof departmentResult.data?.name === "string" ? departmentResult.data.name : "";
-    department = !departmentResult.error && departmentName ? { id: departmentId, name: departmentName } : null;
+    department = !departmentResult.error && departmentName
+      ? {
+          id: departmentId,
+          name: departmentName,
+          logo_url: typeof departmentResult.data?.logo_url === "string" ? departmentResult.data.logo_url : null,
+        }
+      : null;
   }
 
   const member = memberRow
