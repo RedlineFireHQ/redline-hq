@@ -92,6 +92,7 @@ export default async function EmsSuppliesInventoryPage() {
         apparatusOptions={apparatusOptions}
         canManageSupplies={canManageSupplies}
         initialRows={initialRows}
+        showDrugBoxLog={departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97"}
         initialError={initialError}
       />
     

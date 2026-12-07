@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import EmsInventorySwitch from "@/components/inventory/EmsInventorySwitch";
 import PediatricBagsBrowser from "@/components/inventory/PediatricBagsBrowser";
 import DrugBoxPicker from "@/components/inventory/DrugBoxPicker";
@@ -30,7 +31,7 @@ export default async function EmsBagsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <EmsInventorySwitch activeView="ems-bags" showDrugBoxLog={departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97"} />
+      <EmsInventorySwitch activeView="ems-bags" />
       <section className="rounded-xl border border-neutral-800 bg-[#242424] p-6">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-500">
           {departmentName ?? "EMS Inventory"}
@@ -82,6 +83,11 @@ export default async function EmsBagsPage() {
           </p>
         )}
       </section>
+      {departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97" ? (
+        <div className="pt-2">
+          <Link href="/inventory/ems-drug-box-log" className="inline-flex rounded-lg border border-white/10 bg-[#1b1b1b] px-4 py-2 text-sm font-semibold text-neutral-200 transition hover:bg-[#2e2e2e]">Drug Box Inventory Control Log</Link>
+        </div>
+      ) : null}
     </div>
   );
 }
