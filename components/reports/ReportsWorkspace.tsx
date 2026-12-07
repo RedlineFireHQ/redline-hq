@@ -60,6 +60,8 @@ type ReportsWorkspaceProps = {
 		status?: string | null;
 		location?: string | null;
 	}>;
+  pediatricBags: Array<{ id: string; name: string }>;
+  drugBoxes: Array<{ id: string; name: string }>;
 };
 
 type SortDirection = "asc" | "desc";
@@ -100,6 +102,10 @@ function resolveInitialFilterState(source: ReportSourceConfig | null) {
 		}
 		if (source.key === "inspections" && filter.key === "report_type") {
 			initial[filter.key] = "all-inspections";
+			continue;
+		}
+		if (source.key === "inspections" && (filter.key === "bag_label" || filter.key === "squad_number" || filter.key === "item_status")) {
+			initial[filter.key] = "all";
 			continue;
 		}
 		if (filter.type === "select" && filter.options && filter.options.length > 0) {
@@ -212,6 +218,9 @@ function getVisibleInspectionsFilters(source: ReportSourceConfig | null, reportT
 		relevantKeys.add("inspection_result");
 		relevantKeys.add("due_status");
 	}
+	if (selectedType.startsWith("pediatric-bag-")) relevantKeys.add("bag_label");
+	if (selectedType.startsWith("drug-box-")) relevantKeys.add("squad_number");
+	if (selectedType.startsWith("pediatric-bag-") || selectedType.startsWith("drug-box-")) relevantKeys.add("item_status");
 
 	return source.filters.filter((filter) => relevantKeys.has(filter.key));
 }
@@ -494,6 +503,8 @@ export default function ReportsWorkspace({
 	inspectionGroundLadders = [],
 	emsEquipment = [],
 	emsSupplies = [],
+	pediatricBags = [],
+	drugBoxes = [],
 }: ReportsWorkspaceProps) {
 	const [selectedCategory, setSelectedCategory] = useState<string>("");
 	const [searchTerm, setSearchTerm] = useState("");
@@ -606,6 +617,15 @@ export default function ReportsWorkspace({
 			...inspectionGroundLadders.map((item) => ({ value: item.id, label: item.name })),
 		];
 
+		const pediatricBagOptions = [
+			{ value: "all", label: "All Pediatric Bags" },
+			...pediatricBags.map((item) => ({ value: item.name, label: item.name })),
+		];
+		const drugBoxOptions = [
+			{ value: "all", label: "All Drug Boxes" },
+			...drugBoxes.map((item) => ({ value: item.name, label: item.name })),
+		];
+
 		const visibleSources = REPORT_SOURCES.filter((source) => (source.key !== "red-oak-ems-competency" || isRedOakDepartment) && (source.key !== "physicals" || canViewPhysicals));
 		return visibleSources.map((source) => {
 			if (source.key !== "red-oak-ems-competency" && source.key !== "scba-mask-fit" && source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory" && source.key !== "meetings" && source.key !== "physicals") {
@@ -694,6 +714,14 @@ export default function ReportsWorkspace({
 							...filter,
 							options: ropeInspectionOptions,
 						};
+					}
+
+					if (source.key === "inspections" && filter.key === "bag_label") {
+						return { ...filter, type: "select", label: "Pediatric Bag", options: pediatricBagOptions };
+					}
+
+					if (source.key === "inspections" && filter.key === "squad_number") {
+						return { ...filter, type: "select", label: "Drug Box / Squad", options: drugBoxOptions };
 					}
 
 					if (source.key === "inspections" && filter.key === "ground_ladder_id") {
@@ -822,7 +850,7 @@ export default function ReportsWorkspace({
 				}),
 			};
 		});
-	}, [isRedOakDepartment, canViewPhysicals, members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies]);
+	}, [isRedOakDepartment, canViewPhysicals, members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies, pediatricBags, drugBoxes]);
 
 	const selectedSource = useMemo(
 		() => reportSources.find((source) => source.key === selectedCategory) ?? null,
