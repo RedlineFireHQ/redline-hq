@@ -30,7 +30,7 @@ export default async function EmsBagsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <EmsInventorySwitch activeView="ems-bags" />
+      <EmsInventorySwitch activeView="ems-bags" showDrugBoxLog={departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97"} />
       <section className="rounded-xl border border-neutral-800 bg-[#242424] p-6">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-500">
           {departmentName ?? "EMS Inventory"}
