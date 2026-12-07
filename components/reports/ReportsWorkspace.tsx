@@ -60,6 +60,8 @@ type ReportsWorkspaceProps = {
 		status?: string | null;
 		location?: string | null;
 	}>;
+  pediatricBags: Array<{ id: string; name: string }>;
+  drugBoxes: Array<{ id: string; name: string }>;
 };
 
 type SortDirection = "asc" | "desc";
