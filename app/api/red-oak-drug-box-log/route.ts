@@ -17,9 +17,9 @@ export async function GET(request: Request) {
   if (unit !== "all") { if (!UNITS.includes(unit)) return Response.json({ok:false,error:"Invalid unit."},{status:400}); q=q.eq("unit_number",unit); }
   const from=u.searchParams.get("from"), to=u.searchParams.get("to");
   if(from) q=q.gte("log_date",from); if(to) q=q.lte("log_date",to);
-  const [logs,people]=await Promise.all([q,c.supabase.from("members").select("id,first_name,last_name").eq("department_id",DEPT).eq("active",true)]);
+  const [logs,people,previous]=await Promise.all([q,c.supabase.from("members").select("id,first_name,last_name").eq("department_id",DEPT).eq("active",true),c.supabase.from("drug_box_inventory_control_logs").select("*").eq("department_id",DEPT).eq("unit_number",unit==="all"?"114":unit).order("created_at",{ascending:false}).limit(1).maybeSingle()]);
   if(logs.error||people.error) return Response.json({ok:false,error:logs.error?.message||people.error?.message},{status:400});
-  return Response.json({ok:true,entries:logs.data||[],members:people.data||[],currentMemberId:c.member.id});
+  return Response.json({ok:true,entries:logs.data||[],members:people.data||[],currentMemberId:c.member.id,previousEntry:previous.data||null});
 }
 export async function POST(request: Request) {
   const c=await ctx(); if("response" in c) return c.response;
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   if(!b) return Response.json({ok:false,error:"Invalid request."},{status:400});
   const unit=String(b.unitNumber||""), box=String(b.boxNumber||"").trim(), date=String(b.logDate||"");
   const memberId=String(b.memberId||""), witnessId=String(b.witnessMemberId||"");
-  if(!UNITS.includes(unit)||!box||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!memberId||!witnessId||memberId===witnessId)
+  if(!UNITS.includes(unit)||!box||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!memberId||memberId!==c.member.id||!witnessId||memberId===witnessId)
     return Response.json({ok:false,error:"Enter the date, unit, drug box number, member and a different witness."},{status:400});
   const {data:people,error:pe}=await c.supabase.from("members").select("id,first_name,last_name").eq("department_id",DEPT).eq("active",true).in("id",[memberId,witnessId]);
   if(pe||!people||people.length!==2) return Response.json({ok:false,error:"Both people must be active Red Oak personnel."},{status:400});
