@@ -2645,7 +2645,7 @@ async function runInspectionsReport(
 		const [resultsQuery, assetsQuery, membersQuery] = await Promise.all([
 			ids.length ? context.supabase.from(resultTable).select(pediatric
 				? "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, result_status, expiration_snapshot, item_order"
-				: "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, is_checked, expiration_snapshot, item_order")
+				: "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, is_checked, result_status, expiration_snapshot, item_order")
 				.eq("department_id", context.departmentId).in("inspection_id", ids).order("item_order", { ascending: true })
 				: Promise.resolve({ data: [], error: null }),
 			assetIds.length ? context.supabase.from(assetTable).select(pediatric ? "id, bag_label, display_name" : "id, squad_number, display_name")
@@ -2678,7 +2678,7 @@ async function runInspectionsReport(
 				? "expired"
 				: pediatric
 					? normalizeText(item.result_status).toLowerCase()
-					: item.is_checked === true ? "checked" : "missing";
+					: normalizeText(item.result_status).toLowerCase() || (item.is_checked === true ? "checked" : "missing");
 			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus === "needs_review" ? "Needs Review" : rawStatus || "Unknown";
 			if ((reportType === "pediatric-bag-expired" || reportType === "drug-box-expired") && rawStatus !== "expired") return [];
 			if (statusFilter === "problem" && rawStatus !== "expired" && rawStatus !== "missing") return [];
