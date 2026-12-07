@@ -2,7 +2,7 @@ import { getCurrentMember } from "@/lib/current-member";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 const DEPT = "82f50d14-216a-4dd1-80f4-58459dc97b97";
 const UNITS = ["114", "115", "116", "117"];
-const initials = (first: string, last: string) => (first.trim()[0] || "") + (last.trim()[0] || "");
+const initials = (first: string, last: string) => ((first.trim()[0] || "") + (last.trim()[0] || "")).toUpperCase();
 async function ctx() {
   const supabase = await createSupabaseServerClient();
   const member = await getCurrentMember(supabase);
