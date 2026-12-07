@@ -540,6 +540,7 @@ export default async function DailyCheckPage({
           .eq("department_id", apparatus?.department_id ?? "")
           .eq("apparatus_id", id)
           .eq("member_id", currentMemberId)
+          .eq("session_id", activeCheckSessionId ?? "00000000-0000-0000-0000-000000000000")
       : Promise.resolve({ data: [], error: null }),
   ]);
 
