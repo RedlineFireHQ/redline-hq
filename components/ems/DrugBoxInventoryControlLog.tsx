@@ -9,7 +9,8 @@ export default function DrugBoxInventoryControlLog({mode}:{mode:"mobile"|"deskto
  const [unit,setUnit]=useState("114"),[date,setDate]=useState(today()),[box,setBox]=useState(""),[patient,setPatient]=useState(""),[cs,setCs]=useState(""),[io,setIo]=useState(""),[witness,setWitness]=useState("");
  const [filterUnit,setFilterUnit]=useState("114"),[from,setFrom]=useState(today().slice(0,8)+"01"),[to,setTo]=useState(today()),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const load=useCallback(async()=>{setLoading(true);const p=new URLSearchParams({unit:filterUnit,from,to,currentUnit:unit});const r=await fetch("/api/red-oak-drug-box-log?"+p,{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok){setError(d.error||"Unable to load history");setLoading(false);return;}setEntries(d.entries);setPeople(d.members);setMe(d.currentMemberId);setPreviousEntry(d.previousEntry);setLoading(false);},[filterUnit,from,to,unit]);
- // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch the server-backed history when filters change.\n useEffect(()=>{void load();},[load]);
+ // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch the server-backed history when filters change.
+useEffect(()=>{void load();},[load]);
  const input="w-full rounded-lg border border-neutral-700 bg-[#101010] px-3 py-3 text-white";
  const label="mb-1 block text-xs font-bold uppercase tracking-wide text-neutral-400";
  const previous=previousEntry?.unit_number===unit?previousEntry:null;
