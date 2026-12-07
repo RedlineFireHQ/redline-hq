@@ -235,7 +235,7 @@ export default function ApparatusChecklistWorkspace({
     }
     const results = await Promise.all(applicableItems.map((item) => supabase
       .from("apparatus_inspection_checklist_progress")
-      .upsert({ department_id: departmentId, apparatus_id: apparatusId, member_id: currentMemberId, session_id: checkSessionId, checklist_item_id: item.id, status: "checked", note: null }, { onConflict: "department_id,apparatus_id,member_id,checklist_item_id" })));
+      .upsert({ department_id: departmentId, apparatus_id: apparatusId, member_id: currentMemberId, session_id: checkSessionId, checklist_item_id: item.id, status: "checked", note: null }, { onConflict: "session_id,checklist_item_id" })));
     const failed = results.find((result) => result.error);
     if (failed?.error) {
       setSaveError(failed.error.message || `Unable to mark ${sectionName} as passed. Please retry.`);
@@ -290,7 +290,7 @@ export default function ApparatusChecklistWorkspace({
     }));
     const { data, error } = await supabase
       .from("apparatus_inspection_checklist_progress")
-      .upsert(payload, { onConflict: "department_id,apparatus_id,member_id,checklist_item_id" })
+      .upsert(payload, { onConflict: "session_id,checklist_item_id" })
       .select("checklist_item_id, status, note");
 
     if (error) {
