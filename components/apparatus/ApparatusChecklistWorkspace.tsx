@@ -101,6 +101,11 @@ export default function ApparatusChecklistWorkspace({
   const hasRedOakCompartmentPass = departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97" && (new Set(["120", "121", "130", "131", "135", "140", "145", "rofd ranger"]).has(apparatusName.trim().toLowerCase()) || ["114", "115", "116", "117"].includes(apparatusName.trim()));
   const isRedOakEmsAmbulance = departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97" && ["114", "115", "116", "117"].includes(apparatusName.trim());
   const [progressState, setProgressState] = useState<ChecklistProgressStateRow[]>(progressRows);
+  useEffect(() => {
+    // A newly issued session must never inherit the previous session's client-side checklist state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProgressState(progressRows);
+  }, [checkSessionId, progressRows]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingItemId, setSavingItemId] = useState<string | null>(null);
   const [savingSectionName, setSavingSectionName] = useState<string | null>(null);
