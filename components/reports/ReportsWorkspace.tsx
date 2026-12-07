@@ -696,7 +696,15 @@ export default function ReportsWorkspace({
 						};
 					}
 
-					if (source.key === "inspections" && filter.key === "ground_ladder_id") {
+					if (source.key === "inspections" && filter.key === "bag_label") {
+\t\t\t\t\t\treturn { ...filter, type: "select", label: "Pediatric Bag", options: pediatricBagOptions };
+\t\t\t\t\t}
+
+\t\t\t\t\tif (source.key === "inspections" && filter.key === "squad_number") {
+\t\t\t\t\t\treturn { ...filter, type: "select", label: "Drug Box / Squad", options: drugBoxOptions };
+\t\t\t\t\t}
+
+\t\t\t\t\tif (source.key === "inspections" && filter.key === "ground_ladder_id") {
 						return {
 							...filter,
 							options: groundLadderInspectionOptions,
@@ -822,7 +830,7 @@ export default function ReportsWorkspace({
 				}),
 			};
 		});
-	}, [isRedOakDepartment, canViewPhysicals, members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies]);
+	}, [isRedOakDepartment, canViewPhysicals, members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies, pediatricBags, drugBoxes]);
 
 	const selectedSource = useMemo(
 		() => reportSources.find((source) => source.key === selectedCategory) ?? null,
