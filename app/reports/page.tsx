@@ -164,6 +164,8 @@ export default async function ReportsPage() {
         .select("id, ladder_number")
         .eq("department_id", currentMember.departmentId)
         .order("ladder_number", { ascending: true }),
+      supabase.from("pediatric_bags").select("id, bag_label, display_name").eq("department_id", currentMember.departmentId).order("bag_label", { ascending: true }),
+      supabase.from("drug_boxes").select("id, squad_number, display_name").eq("department_id", currentMember.departmentId).order("squad_number", { ascending: true }),
     ]);
 
     const lookupErrors = [
@@ -308,6 +310,9 @@ export default async function ReportsPage() {
       name: typeof row.squad_number === "string" && row.squad_number.trim() ? row.squad_number.trim() : (typeof row.display_name === "string" ? row.display_name.trim() : ""),
     })).filter((row) => row.id && row.name);
 
+    pediatricBags = (pediatricBagsResult.data ?? []).map((row) => ({ id: String(row.id), name: typeof row.bag_label === "string" && row.bag_label.trim() ? row.bag_label.trim() : (typeof row.display_name === "string" ? row.display_name.trim() : "") })).filter((row) => row.id && row.name);
+    drugBoxes = (drugBoxesResult.data ?? []).map((row) => ({ id: String(row.id), name: typeof row.squad_number === "string" && row.squad_number.trim() ? row.squad_number.trim() : (typeof row.display_name === "string" ? row.display_name.trim() : "") })).filter((row) => row.id && row.name);
+
     inspectionGroundLadders = (groundLaddersResult.data ?? [])
       .map((row) => ({
         id: String(row.id),
@@ -356,6 +361,8 @@ export default async function ReportsPage() {
       inspectionGroundLadders={inspectionGroundLadders}
       emsEquipment={emsEquipment}
       emsSupplies={emsSupplies}
+      pediatricBags={pediatricBags}
+      drugBoxes={drugBoxes}
       initialError={initialLookupError}
     />
   );
