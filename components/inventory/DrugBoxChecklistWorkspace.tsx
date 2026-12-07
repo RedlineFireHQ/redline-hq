@@ -121,8 +121,9 @@ export default function DrugBoxChecklistWorkspace({ box, returnPath = "/inventor
         return;
       }
 
-      router.push(returnPath);
-      router.refresh();
+      // Force a full navigation after the save so the completed checklist
+      // closes reliably and the EMS inventory landing page reloads its history.
+      window.location.assign(returnPath);
     } catch {
       setError("Unable to save this drug box inspection.");
       setSaving(false);
