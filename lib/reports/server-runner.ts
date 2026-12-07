@@ -2691,6 +2691,9 @@ async function runInspectionsReport(
 				inspection_date: dateLabel,
 				equipment: pediatric ? `Pediatric Bag ${assetLabel}` : `Drug Box ${assetLabel}`,
 				unit_number: String(inspection.unit_number ?? "-"),
+				box_lock_number: pediatric ? "-" : String(inspection.box_lock_number ?? "-"),
+				cs_lock_number: pediatric ? "-" : String(inspection.cs_lock_number ?? "-"),
+				ez_io_number: pediatric ? "-" : String(inspection.ez_io_number ?? "-"),
 				inspector,
 				section: String(item.section_name_snapshot ?? "-"),
 				checklist_item: String(item.item_label_snapshot ?? "-"),
@@ -2704,7 +2707,7 @@ async function runInspectionsReport(
 		const page = Math.max(1, Number(request.page) || 1);
 		const columns = [
 			{ key: "inspection_date", label: "Inspection Date" }, { key: "equipment", label: pediatric ? "Pediatric Bag" : "Drug Box" },
-			{ key: "unit_number", label: "Unit" }, { key: "inspector", label: "Checked By" }, { key: "section", label: "Section" },
+			{ key: "unit_number", label: "Unit" }, { key: "box_lock_number", label: "Box Lock #" }, { key: "cs_lock_number", label: "CS Lock #" }, { key: "ez_io_number", label: "EZ-IO #" }, { key: "inspector", label: "Checked By" }, { key: "section", label: "Section" },
 			{ key: "checklist_item", label: "Checklist Item" }, { key: "required_quantity", label: "Required Qty" }, { key: "expiration_date", label: "Expiration Date" }, { key: "item_status", label: "Item Status" },
 		];
 		return {
