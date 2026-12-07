@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import EmsInventorySwitch from "@/components/inventory/EmsInventorySwitch";
 import PediatricBagsBrowser from "@/components/inventory/PediatricBagsBrowser";
 import DrugBoxPicker from "@/components/inventory/DrugBoxPicker";
