@@ -220,6 +220,40 @@ export async function createDrugInspection(
 ): Promise<{ status: "ok"; inspectionId: string } | { status: "error"; message: string }> {
   const template = getDrugTemplateItems();
 
+  // The UI template uses stable display keys (e.g. "drug-item-0"), but the
+  // database checklist_item_id column is UUID-backed. Resolve each display
+  // item to its department-owned database checklist row before saving.
+  const { data: databaseItems, error: checklistItemsError } = await client
+    .from("drug_box_checklist_items")
+    .select("id, section_name, item_label, required_quantity, source_quantity_text, display_order")
+    .eq("department_id", departmentId)
+    .eq("is_active", true)
+    .order("display_order", { ascending: true });
+
+  if (checklistItemsError) {
+    console.error("[drug-boxes] checklist template lookup failed", checklistItemsError);
+    return { status: "error", message: checklistItemsError.message || "Unable to load the drug box checklist template." };
+  }
+
+  const databaseItemByKey = new Map<string, Record<string, unknown>>();
+  for (const row of (databaseItems ?? []) as Record<string, unknown>[]) {
+    const key = `${String(row.section_name ?? "").trim().toLowerCase()}\\u0000${String(row.item_label ?? "").trim().toLowerCase()}`;
+    databaseItemByKey.set(key, row);
+  }
+
+  const resolvedItems = template.map((item) => {
+    const key = `${item.sectionName.trim().toLowerCase()}\\u0000${item.itemLabel.trim().toLowerCase()}`;
+    const databaseItem = databaseItemByKey.get(key);
+    return databaseItem && typeof databaseItem.id === "string"
+      ? { item, databaseItem }
+      : null;
+  });
+
+  if (resolvedItems.some((entry) => entry === null)) {
+    console.error("[drug-boxes] one or more UI checklist items could not be matched to the department database template");
+    return { status: "error", message: "The drug box checklist template is out of sync. Please contact an administrator before completing this inspection." };
+  }
+
   const { data: inspectionRow, error: inspectionError } = await client
     .from("drug_box_inspections")
     .insert({
@@ -243,23 +277,30 @@ export async function createDrugInspection(
 
   const inspectionId = (inspectionRow as Record<string, unknown>).id as string;
 
-  const snapshotRows = template.map((item) => ({
-    inspection_id: inspectionId,
-    department_id: departmentId,
-    drug_box_id: input.drugBoxId,
-    checklist_item_id: item.id,
-    section_name_snapshot: item.sectionName,
-    item_label_snapshot: item.itemLabel,
-    required_quantity_snapshot: item.requiredQuantity,
-    source_quantity_text_snapshot: item.sourceQuantityText,
-    is_checked: input.checkedItemIds.has(item.id),
-    result_status: input.checkedItemIds.has(item.id)
-      ? "checked"
-      : input.expiredItemIds?.has(item.id)
-        ? "expired"
-        : "missing",
-    item_order: item.displayOrder,
-  }));
+  const snapshotRows = resolvedItems.map((entry) => {
+    // The null case is rejected above; this guard keeps the type narrow.
+    if (!entry) {
+      throw new Error("Drug box checklist item mapping failed.");
+    }
+    const { item, databaseItem } = entry;
+    return {
+      inspection_id: inspectionId,
+      department_id: departmentId,
+      drug_box_id: input.drugBoxId,
+      checklist_item_id: databaseItem.id,
+      section_name_snapshot: item.sectionName,
+      item_label_snapshot: item.itemLabel,
+      required_quantity_snapshot: item.requiredQuantity,
+      source_quantity_text_snapshot: item.sourceQuantityText,
+      is_checked: input.checkedItemIds.has(item.id),
+      result_status: input.checkedItemIds.has(item.id)
+        ? "checked"
+        : input.expiredItemIds?.has(item.id)
+          ? "expired"
+          : "missing",
+      item_order: item.displayOrder,
+    };
+  });
 
   const { error: resultsError } = await client.from("drug_box_checklist_results").insert(snapshotRows);
   if (resultsError) {
