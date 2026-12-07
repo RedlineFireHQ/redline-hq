@@ -717,11 +717,11 @@ export default function ReportsWorkspace({
 					}
 
 					if (source.key === "inspections" && filter.key === "bag_label") {
-						return { ...filter, type: "select", label: "Pediatric Bag", options: pediatricBagOptions };
+						return { ...filter, type: "select" as const, label: "Pediatric Bag", options: pediatricBagOptions };
 					}
 
 					if (source.key === "inspections" && filter.key === "squad_number") {
-						return { ...filter, type: "select", label: "Drug Box / Squad", options: drugBoxOptions };
+						return { ...filter, type: "select" as const, label: "Drug Box / Squad", options: drugBoxOptions };
 					}
 
 					if (source.key === "inspections" && filter.key === "ground_ladder_id") {
