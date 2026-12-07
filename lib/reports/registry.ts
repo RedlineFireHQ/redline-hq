@@ -392,6 +392,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 					{ value: "overview", label: "Overview" },
 					{ value: "mileage-hours", label: "Mileage & Hours" },
 					{ value: "pump-testing", label: "Pump Testing" },
+					{ value: "checklist-items", label: "Checklist Item Details" },
 				],
 			},
 			{
@@ -399,6 +400,19 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				label: "Apparatus",
 				type: "select",
 				options: [{ value: "all", label: "All Apparatus" }],
+			},
+			{
+				key: "item_status",
+				label: "Checklist Item Status",
+				type: "select",
+				options: [
+					{ value: "all", label: "All Item Statuses" },
+					{ value: "checked", label: "Present" },
+					{ value: "expired", label: "Expired" },
+					{ value: "missing", label: "Missing" },
+					{ value: "not_applicable", label: "N/A" },
+					{ value: "deficiency", label: "Deficiency" },
+				],
 			},
 			{
 				key: "apparatus_status",
