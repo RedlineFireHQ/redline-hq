@@ -80,9 +80,11 @@ export default async function ReportsPage() {
   let inspectionGroundLadders: ReportInspectionItemOption[] = [];
   let emsEquipment: Array<{ id: string; name: string; equipment_number?: string | null; equipment_type?: string | null; status?: string | null; location?: string | null }> = [];
   let emsSupplies: Array<{ id: string; name: string; item_category?: string | null; status?: string | null; location?: string | null }> = [];
+  let pediatricBags: Array<{ id: string; name: string }> = [];
+  let drugBoxes: Array<{ id: string; name: string }> = [];
   let initialLookupError: string | null = null;
   if (currentMember?.departmentId) {
-    const [departmentResult, membersResult, categoriesResult, certificationsResult, apparatusResult, inspectionMembersResult, departmentRoleResult, emsEquipmentResult, emsSuppliesResult, fireHoseResult, scbaCylindersResult, scbaPacksResult, gasMonitorsResult, ropeItemsResult, groundLaddersResult] = await Promise.all([
+    const [departmentResult, membersResult, categoriesResult, certificationsResult, apparatusResult, inspectionMembersResult, departmentRoleResult, emsEquipmentResult, emsSuppliesResult, fireHoseResult, scbaCylindersResult, scbaPacksResult, gasMonitorsResult, ropeItemsResult, groundLaddersResult, pediatricBagsResult, drugBoxesResult] = await Promise.all([
       supabase
         .from("departments")
         .select("name")
@@ -179,7 +181,7 @@ export default async function ReportsPage() {
       { label: "SCBA pack inspection items", error: scbaPacksResult.error },
       { label: "gas monitor inspection items", error: gasMonitorsResult.error },
       { label: "rope inspection items", error: ropeItemsResult.error },
-      { label: "ground ladder inspection items", error: groundLaddersResult.error },
+      { label: "ground ladder inspection items", error: groundLaddersResult.error },\n      { label: "pediatric bags", error: pediatricBagsResult.error },\n      { label: "drug boxes", error: drugBoxesResult.error },
     ];
     const failedLookup = lookupErrors.find((item) => item.error);
     if (failedLookup) {
@@ -295,6 +297,16 @@ export default async function ReportsPage() {
         };
       })
       .filter((row) => row.id.length > 0 && row.name.length > 0);
+
+    pediatricBags = (pediatricBagsResult.data ?? []).map((row) => ({
+      id: String(row.id),
+      name: typeof row.bag_label === "string" && row.bag_label.trim() ? row.bag_label.trim() : (typeof row.display_name === "string" ? row.display_name.trim() : ""),
+    })).filter((row) => row.id && row.name);
+
+    drugBoxes = (drugBoxesResult.data ?? []).map((row) => ({
+      id: String(row.id),
+      name: typeof row.squad_number === "string" && row.squad_number.trim() ? row.squad_number.trim() : (typeof row.display_name === "string" ? row.display_name.trim() : ""),
+    })).filter((row) => row.id && row.name);
 
     inspectionGroundLadders = (groundLaddersResult.data ?? [])
       .map((row) => ({
