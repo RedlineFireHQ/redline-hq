@@ -574,58 +574,58 @@ export async function calculateApparatusReadinessForApparatusId(apparatusId: str
   let scheduledCheckIntervalDays: number | null = null;
   let scheduledCheckScoreProfile: "daily" | "monthly" | null = null;
 
-  if (apparatus.include_in_department_readiness !== false) {
-    if (apparatus.bay_schedule_id) {
-      const { data: bayScheduleData } = await supabase
-        .from("department_bay_schedules")
-        .select("check_weekday, is_active, created_at")
-        .eq("id", apparatus.bay_schedule_id)
-        .eq("department_id", apparatus.department_id)
-        .eq("is_active", true)
-        .maybeSingle();
+  if (apparatus.include_in_department_readiness !== false && apparatus.bay_schedule_id) {
+    const { data: bayScheduleData } = await supabase
+      .from("department_bay_schedules")
+      .select("check_weekday, is_active, created_at")
+      .eq("id", apparatus.bay_schedule_id)
+      .eq("department_id", apparatus.department_id)
+      .eq("is_active", true)
+      .maybeSingle();
 
-      const baySchedule = bayScheduleData as BayScheduleRow | null;
-      if (
-        baySchedule?.is_active &&
-        Number.isInteger(baySchedule.check_weekday) &&
-        baySchedule.check_weekday >= 1 &&
-        baySchedule.check_weekday <= 7
-      ) {
-        scheduledCheckDueAt = getNextBayCheckDueDate(
-          evaluationNow,
-          inspectionRows,
-          baySchedule.check_weekday,
-          BAY_SCHEDULE_TIME_ZONE,
-          baySchedule.created_at,
-        );
-        scheduledCheckIntervalDays = 7;
-        scheduledCheckScoreProfile = "daily";
-      }
-    } else {
-      const configuredIntervalDays =
-        typeof activeApparatusCheckRequirement?.interval_days === "number"
-          ? activeApparatusCheckRequirement.interval_days
-          : typeof activeDepartmentCheckDefault?.interval_days === "number"
-            ? activeDepartmentCheckDefault.interval_days
-            : null;
-      const effectiveStartAt =
-        activeApparatusCheckRequirement?.effective_start_at ??
-        activeDepartmentCheckDefault?.effective_start_at ??
-        null;
+    const baySchedule = bayScheduleData as BayScheduleRow | null;
+    if (
+      baySchedule?.is_active &&
+      Number.isInteger(baySchedule.check_weekday) &&
+      baySchedule.check_weekday >= 1 &&
+      baySchedule.check_weekday <= 7
+    ) {
+      scheduledCheckDueAt = getNextBayCheckDueDate(
+        evaluationNow,
+        inspectionRows,
+        baySchedule.check_weekday,
+        BAY_SCHEDULE_TIME_ZONE,
+        baySchedule.created_at,
+      );
+      scheduledCheckIntervalDays = 7;
+      scheduledCheckScoreProfile = "daily";
+    }
+  } else {
+    // Apparatus excluded from the department-wide score still needs its own
+    // configured check cadence evaluated for its individual Ready/Needs Attention status.
+    const configuredIntervalDays =
+      typeof activeApparatusCheckRequirement?.interval_days === "number"
+        ? activeApparatusCheckRequirement.interval_days
+        : typeof activeDepartmentCheckDefault?.interval_days === "number"
+          ? activeDepartmentCheckDefault.interval_days
+          : null;
+    const effectiveStartAt =
+      activeApparatusCheckRequirement?.effective_start_at ??
+      activeDepartmentCheckDefault?.effective_start_at ??
+      null;
 
-      if (configuredIntervalDays && effectiveStartAt) {
-        scheduledCheckDueAt = getNextIntervalCheckDueDate(
-          evaluationNow,
-          inspectionRows,
-          configuredIntervalDays,
-          BAY_SCHEDULE_TIME_ZONE,
-          effectiveStartAt,
-        );
-        scheduledCheckIntervalDays = configuredIntervalDays;
-        scheduledCheckScoreProfile =
-          activeApparatusCheckRequirement?.score_profile ??
-          (configuredIntervalDays >= 30 ? "monthly" : "daily");
-      }
+    if (configuredIntervalDays && effectiveStartAt) {
+      scheduledCheckDueAt = getNextIntervalCheckDueDate(
+        evaluationNow,
+        inspectionRows,
+        configuredIntervalDays,
+        BAY_SCHEDULE_TIME_ZONE,
+        effectiveStartAt,
+      );
+      scheduledCheckIntervalDays = configuredIntervalDays;
+      scheduledCheckScoreProfile =
+        activeApparatusCheckRequirement?.score_profile ??
+        (configuredIntervalDays >= 30 ? "monthly" : "daily");
     }
   }
 
@@ -799,19 +799,12 @@ export async function calculateApparatusReadinessForApparatusId(apparatusId: str
     now: evaluationNow,
     explicitOutOfService: (apparatus.status ?? "").trim().toLowerCase() === "out_of_service",
     apparatusCheck: {
-      lastCompletedAt: apparatus.include_in_department_readiness === false
-        ? evaluationNow.toISOString()
-        : latestInspectionAt,
-      intervalDays: apparatus.include_in_department_readiness === false
-        ? 7
-        : scheduledCheckDueAt
-          ? scheduledCheckIntervalDays
-          : null,
-      scoreProfile: apparatus.include_in_department_readiness === false
-        ? "daily"
-        : scheduledCheckDueAt
-          ? scheduledCheckScoreProfile
-          : null,
+      // Never substitute "now" for a missing inspection. Individual apparatus
+      // status must reflect the actual latest completed check, even when excluded
+      // from the department-wide readiness score.
+      lastCompletedAt: latestInspectionAt,
+      intervalDays: scheduledCheckDueAt ? scheduledCheckIntervalDays : null,
+      scoreProfile: scheduledCheckDueAt ? scheduledCheckScoreProfile : null,
       scheduledDueAt: scheduledCheckDueAt,
       scheduledTimeZone: scheduledCheckDueAt ? BAY_SCHEDULE_TIME_ZONE : undefined,
     },
