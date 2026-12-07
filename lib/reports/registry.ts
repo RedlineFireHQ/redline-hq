@@ -393,6 +393,8 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 					{ value: "mileage-hours", label: "Mileage & Hours" },
 					{ value: "pump-testing", label: "Pump Testing" },
 					{ value: "checklist-items", label: "Checklist Item Details" },
+					{ value: "expired-items", label: "Expired Items Only" },
+					{ value: "complete-checklist-items", label: "Complete Inspection Detail" },
 				],
 			},
 			{
@@ -841,7 +843,11 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 					{ value: "ground-ladder-service-testing", label: "Ground Ladder Service Testing" },
 					{ value: "ground-ladder-inspection", label: "Ground Ladder Inspection" },
 					{ value: "pediatric-bag-items", label: "Pediatric Bag Item Details" },
+					{ value: "pediatric-bag-expired", label: "Pediatric Bag — Expired Items Only" },
+					{ value: "pediatric-bag-complete", label: "Pediatric Bag — Complete Inspection Detail" },
 					{ value: "drug-box-items", label: "Drug Box Item Details" },
+					{ value: "drug-box-expired", label: "Drug Box — Expired Items Only" },
+					{ value: "drug-box-complete", label: "Drug Box — Complete Inspection Detail" },
 				],
 			},
 			{
