@@ -3277,6 +3277,77 @@ async function runApparatusReport(
 			? source.columns.filter((column) => pumpTestingColumnKeys.has(column.key))
 			: source.columns.filter((column) => overviewColumnKeys.has(column.key));
 
+	if (reportType === "checklist-items") {
+		const inspectionsQuery = await context.supabase
+			.from("apparatus_inspections")
+			.select("id, apparatus_id, member_id, created_at, status")
+			.eq("department_id", context.departmentId)
+			.gte("created_at", fromIso)
+			.lt("created_at", toExclusiveIso)
+			.order("created_at", { ascending: false });
+		if (inspectionsQuery.error) return buildError("QUERY_ERROR", inspectionsQuery.error.message || "Unable to load apparatus inspections.");
+		const inspections = (inspectionsQuery.data ?? []) as Array<{ id: string; apparatus_id: string; member_id: string | null; created_at: string; status: string | null }>;
+		const inspectionIds = inspections.map((row) => row.id);
+		const apparatusIdsForItems = Array.from(new Set(inspections.map((row) => row.apparatus_id)));
+		const [resultsQuery, apparatusForItemsQuery, membersForItemsQuery] = await Promise.all([
+			inspectionIds.length ? context.supabase.from("apparatus_inspection_checklist_results").select("inspection_id, apparatus_id, section_name_snapshot, item_label_snapshot, result_status, item_order").eq("department_id", context.departmentId).in("inspection_id", inspectionIds).order("item_order", { ascending: true }) : Promise.resolve({ data: [], error: null }),
+			apparatusIdsForItems.length ? context.supabase.from("apparatus").select("id, name").eq("department_id", context.departmentId).in("id", apparatusIdsForItems) : Promise.resolve({ data: [], error: null }),
+			Array.from(new Set(inspections.map((row) => row.member_id).filter((id): id is string => Boolean(id)))).length
+				? context.supabase.from("members").select("id, first_name, last_name").eq("department_id", context.departmentId).in("id", Array.from(new Set(inspections.map((row) => row.member_id).filter((id): id is string => Boolean(id)))))
+				: Promise.resolve({ data: [], error: null }),
+		]);
+		if (resultsQuery.error || apparatusForItemsQuery.error || membersForItemsQuery.error) {
+			return buildError("QUERY_ERROR", resultsQuery.error?.message || apparatusForItemsQuery.error?.message || membersForItemsQuery.error?.message || "Unable to load checklist item history.");
+		}
+		const apparatusNameById = new Map(((apparatusForItemsQuery.data ?? []) as Array<{ id: string; name: string }>).map((row) => [row.id, row.name]));
+		const memberById = new Map(((membersForItemsQuery.data ?? []) as MemberNameRow[]).map((row) => [row.id, formatMemberName(row)]));
+		const inspectionById = new Map(inspections.map((row) => [row.id, row]));
+		const itemStatusFilter = normalizeText(request.filters.item_status).toLowerCase();
+		const apparatusItemFilter = normalizeText(request.filters.apparatus_id);
+		const rows: ReportRow[] = ((resultsQuery.data ?? []) as Array<{ inspection_id: string; apparatus_id: string; section_name_snapshot: string; item_label_snapshot: string; result_status: string; item_order: number }>).flatMap((item) => {
+			const inspection = inspectionById.get(item.inspection_id);
+			if (!inspection || (apparatusItemFilter && apparatusItemFilter !== "all" && item.apparatus_id !== apparatusItemFilter)) return [];
+			const rawStatus = normalizeText(item.result_status).toLowerCase();
+			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus || "Unknown";
+			if (itemStatusFilter && itemStatusFilter !== "all" && rawStatus !== itemStatusFilter) return [];
+			const apparatusName = apparatusNameById.get(item.apparatus_id) ?? item.apparatus_id;
+			const inspector = inspection.member_id ? memberById.get(inspection.member_id) ?? "Unknown" : "Unknown";
+			const dateLabel = formatDateTimeLabel(inspection.created_at);
+			const searchable = [apparatusName, item.section_name_snapshot, item.item_label_snapshot, statusLabel, inspector, dateLabel].join(" ").toLowerCase();
+			if (searchTerm && !searchable.includes(searchTerm)) return [];
+			return [{
+				inspection_date: dateLabel,
+				apparatus_name: apparatusName,
+				inspector,
+				section: item.section_name_snapshot,
+				checklist_item: item.item_label_snapshot,
+				item_status: statusLabel,
+				inspection_status: inspection.status ?? "-",
+				inspection_id: inspection.id,
+			}];
+		});
+		const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+		const page = Math.max(1, Number(request.page) || 1);
+		const columns = [
+			{ key: "inspection_date", label: "Inspection Date" }, { key: "apparatus_name", label: "Apparatus" },
+			{ key: "inspector", label: "Checked By" }, { key: "section", label: "Section" },
+			{ key: "checklist_item", label: "Checklist Item" }, { key: "item_status", label: "Item Status" },
+			{ key: "inspection_status", label: "Overall Check" },
+		];
+		return {
+			ok: true, comingSoon: false, source: { key: source.key, name: source.name, description: source.description },
+			departmentName: context.departmentName, generatedAt: new Date().toISOString(),
+			period: { from: request.dateRange.from, to: request.dateRange.to, label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to), basisLabel: "Inspection Date" },
+			filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm),
+			summary: [
+				{ label: "Checklist Item Results", value: String(rows.length) },
+				{ label: "Expired", value: String(rows.filter((row) => row.item_status === "Expired").length) },
+				{ label: "Missing", value: String(rows.filter((row) => row.item_status === "Missing").length) },
+			],
+			columns, rows: rows.slice((page - 1) * pageSize, page * pageSize), totalRows: rows.length, page, pageSize,
+		};
+	}
+
 	const apparatusQuery = await context.supabase
 		.from("apparatus")
 		.select("id, name, type, radio_number, status, active, last_inspection_at, mileage, engine_hours, created_at, out_of_service_source")
