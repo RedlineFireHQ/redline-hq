@@ -107,6 +107,13 @@ export default function MobileApparatusCheck({
   const isRedOakEmsAmbulance = isRedOakDepartment && isRedOakUnit(["114", "115", "116", "117"]);
   const isRedOakApparatusDeficiencyWorkflow = isRedOakDepartment && isRedOakUnit(["120", "121", "130", "131", "135", "140", "142", "145", "rofd ranger"]);
   const [progress, setProgress] = useState(new Map(initialProgress.map((row) => [row.checklistItemId, row.status])));
+  const previousChecklistSessionRef = useRef(sessionId);
+  useEffect(() => {
+    if (previousChecklistSessionRef.current === sessionId) return;
+    previousChecklistSessionRef.current = sessionId;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProgress(new Map(initialProgress.map((row) => [row.checklistItemId, row.status])));
+  }, [initialProgress, sessionId]);
   const getItemStatusLabel = (status: ApparatusChecklistResultStatus | undefined) => status === "checked" ? "Pass" : status === "expired" ? "Expired" : status === "missing" ? "Missing" : status === "deficiency" ? "Deficiency" : status === "not_applicable" ? "N/A" : "Tap to Mark";
   const getNextEmsStatus = (status: ApparatusChecklistResultStatus | undefined): ApparatusChecklistResultStatus => !status || status === "missing" || status === "not_applicable" ? "checked" : status === "checked" ? "expired" : "missing";
   const [selectedResult, setSelectedResult] = useState<string | null>(null);
