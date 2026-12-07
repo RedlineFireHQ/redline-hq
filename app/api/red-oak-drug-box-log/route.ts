@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   if(!b) return Response.json({ok:false,error:"Invalid request."},{status:400});
   const unit=String(b.unitNumber||""), box=String(b.boxNumber||"").trim(), date=String(b.logDate||"");
   const memberId=String(b.memberId||""), witnessId=String(b.witnessMemberId||"");
-  if(!UNITS.includes(unit)||!box||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!memberId||memberId!==c.member.id||!witnessId||memberId===witnessId)
+  if(!UNITS.includes(unit)||!box||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!memberId||memberId!==c.member.id||!witnessId||memberId===witnessId)
     return Response.json({ok:false,error:"Enter the date, unit, drug box number, member and a different witness."},{status:400});
   const {data:people,error:pe}=await c.supabase.from("members").select("id,first_name,last_name").eq("department_id",DEPT).eq("active",true).in("id",[memberId,witnessId]);
   if(pe||!people||people.length!==2) return Response.json({ok:false,error:"Both people must be active Red Oak personnel."},{status:400});
