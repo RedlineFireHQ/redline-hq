@@ -2671,11 +2671,12 @@ async function runInspectionsReport(
 			const assetLabel = pediatric ? String(asset.bag_label ?? asset.display_name) : String(asset.squad_number ?? asset.display_name);
 			if (assetFilter && assetFilter !== "all" && assetLabel !== assetFilter) return [];
 			const expirationSnapshot = Array.isArray(item.expiration_snapshot) ? item.expiration_snapshot as Array<Record<string, unknown>> : [];
-			const hasExpiredSnapshot = expirationSnapshot.some((entry) =>
-				typeof entry?.expiration_date === "string"
-					&& /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.expiration_date)
-					&& entry.expiration_date < String(inspection.created_at ?? "").slice(0, 10),
-			);
+			const expiredDates = expirationSnapshot
+				.filter((entry) => typeof entry?.expiration_date === "string"
+					&& /^\d{4}-\d{2}-\d{2}$/.test(entry.expiration_date)
+					&& entry.expiration_date < String(inspection.created_at ?? "").slice(0, 10))
+				.map((entry) => String(entry.expiration_date));
+			const hasExpiredSnapshot = expiredDates.length > 0;
 			const rawStatus = hasExpiredSnapshot
 				? "expired"
 				: pediatric
@@ -2697,6 +2698,7 @@ async function runInspectionsReport(
 				section: String(item.section_name_snapshot ?? "-"),
 				checklist_item: String(item.item_label_snapshot ?? "-"),
 				required_quantity: item.required_quantity_snapshot == null ? "-" : String(item.required_quantity_snapshot),
+				expiration_date: expiredDates.sort()[0] ?? "-",
 				item_status: statusLabel,
 				inspection_id: String(inspection.id),
 			}];
@@ -2706,7 +2708,7 @@ async function runInspectionsReport(
 		const columns = [
 			{ key: "inspection_date", label: "Inspection Date" }, { key: "equipment", label: pediatric ? "Pediatric Bag" : "Drug Box" },
 			{ key: "unit_number", label: "Unit" }, { key: "inspector", label: "Checked By" }, { key: "section", label: "Section" },
-			{ key: "checklist_item", label: "Checklist Item" }, { key: "required_quantity", label: "Required Qty" }, { key: "item_status", label: "Item Status" },
+			{ key: "checklist_item", label: "Checklist Item" }, { key: "required_quantity", label: "Required Qty" }, { key: "expiration_date", label: "Expiration Date" }, { key: "item_status", label: "Item Status" },
 		];
 		return {
 			ok: true, comingSoon: false, source: { key: source.key, name: source.name, description: source.description },
