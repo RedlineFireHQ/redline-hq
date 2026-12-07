@@ -184,7 +184,8 @@ export default async function ReportsPage() {
       { label: "gas monitor inspection items", error: gasMonitorsResult.error },
       { label: "rope inspection items", error: ropeItemsResult.error },
       { label: "ground ladder inspection items", error: groundLaddersResult.error },
-      { label: "pediatric bags", error: pediatricBagsResult.error },\n      { label: "drug boxes", error: drugBoxesResult.error },
+      { label: "pediatric bags", error: pediatricBagsResult.error },
+      { label: "drug boxes", error: drugBoxesResult.error },
     ];
     const failedLookup = lookupErrors.find((item) => item.error);
     if (failedLookup) {
