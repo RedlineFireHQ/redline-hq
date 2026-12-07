@@ -82,9 +82,11 @@ export default async function EmsBagsPage() {
           </p>
         )}
       </section>
-      <div className="pt-2">
-        <Link href="/inventory/ems-drug-box-log" className="inline-flex rounded-lg border border-white/10 bg-[#1b1b1b] px-4 py-2 text-sm font-semibold text-neutral-200 transition hover:bg-[#2e2e2e]">Drug Box Inventory Control Log</Link>
-      </div>
+      {departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97" ? (
+        <div className="pt-2">
+          <Link href="/inventory/ems-drug-box-log" className="inline-flex rounded-lg border border-white/10 bg-[#1b1b1b] px-4 py-2 text-sm font-semibold text-neutral-200 transition hover:bg-[#2e2e2e]">Drug Box Inventory Control Log</Link>
+        </div>
+      ) : null}
     </div>
   );
 }
