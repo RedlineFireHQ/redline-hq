@@ -852,15 +852,15 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 			},
 			{
 				key: "bag_label",
-				label: "Pediatric Bag",
-				type: "select",
-				options: [{ value: "all", label: "All Pediatric Bags" }, { value: "A", label: "Bag A" }, { value: "B", label: "Bag B" }, { value: "C", label: "Bag C" }, { value: "D", label: "Bag D" }],
+				label: "Pediatric Bag (optional)",
+				type: "text",
+				placeholder: "Enter a bag label, or leave blank for all",
 			},
 			{
 				key: "squad_number",
-				label: "Drug Box / Squad",
-				type: "select",
-				options: [{ value: "all", label: "All Drug Boxes" }, { value: "114", label: "Squad 114" }, { value: "115", label: "Squad 115" }, { value: "116", label: "Squad 116" }, { value: "117", label: "Squad 117" }],
+				label: "Drug Box / Squad (optional)",
+				type: "text",
+				placeholder: "Enter a squad number, or leave blank for all",
 			},
 			{
 				key: "item_status",
