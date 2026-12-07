@@ -2647,8 +2647,8 @@ async function runInspectionsReport(
 		const memberIds = Array.from(new Set(inspections.map((row) => String(row.member_id ?? "")).filter(Boolean)));
 		const [resultsQuery, assetsQuery, membersQuery] = await Promise.all([
 			ids.length ? context.supabase.from(resultTable).select(pediatric
-				? "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, result_status, item_order"
-				: "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, is_checked, item_order")
+				? "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, result_status, expiration_snapshot, item_order"
+				: "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, is_checked, expiration_snapshot, item_order")
 				.eq("department_id", context.departmentId).in("inspection_id", ids).order("item_order", { ascending: true })
 				: Promise.resolve({ data: [], error: null }),
 			assetIds.length ? context.supabase.from(assetTable).select(pediatric ? "id, bag_label, display_name" : "id, squad_number, display_name")
@@ -2670,10 +2670,18 @@ async function runInspectionsReport(
 			if (!asset) return [];
 			const assetLabel = pediatric ? String(asset.bag_label ?? asset.display_name) : String(asset.squad_number ?? asset.display_name);
 			if (assetFilter && assetFilter !== "all" && assetLabel !== assetFilter) return [];
-			const rawStatus = pediatric
-				? normalizeText(item.result_status).toLowerCase()
-				: item.is_checked === true ? "checked" : "missing";
-			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus || "Unknown";
+			const expirationSnapshot = Array.isArray(item.expiration_snapshot) ? item.expiration_snapshot as Array<Record<string, unknown>> : [];
+			const hasExpiredSnapshot = expirationSnapshot.some((entry) =>
+				typeof entry?.expiration_date === "string"
+					&& /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.expiration_date)
+					&& entry.expiration_date < String(inspection.created_at ?? "").slice(0, 10),
+			);
+			const rawStatus = hasExpiredSnapshot
+				? "expired"
+				: pediatric
+					? normalizeText(item.result_status).toLowerCase()
+					: item.is_checked === true ? "checked" : "missing";
+			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus === "needs_review" ? "Needs Review" : rawStatus || "Unknown";
 			if (statusFilter && statusFilter !== "all" && rawStatus !== statusFilter) return [];
 			const inspector = memberById.get(String(inspection.member_id ?? "")) ?? "Unknown";
 			const dateLabel = formatDateTimeLabel(String(inspection.created_at ?? ""));
