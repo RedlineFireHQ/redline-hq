@@ -104,6 +104,10 @@ function resolveInitialFilterState(source: ReportSourceConfig | null) {
 			initial[filter.key] = "all-inspections";
 			continue;
 		}
+		if (source.key === "inspections" && (filter.key === "bag_label" || filter.key === "squad_number" || filter.key === "item_status")) {
+			initial[filter.key] = "all";
+			continue;
+		}
 		if (filter.type === "select" && filter.options && filter.options.length > 0) {
 			initial[filter.key] = filter.options[0].value;
 			continue;
