@@ -55,6 +55,8 @@ export default async function ApparatusChecklistPage({
     typeof returnTo === "string" && returnTo.startsWith("/")
       ? returnTo
       : `/apparatus/${id}/daily-check`;
+  const returnUrl = new URL(safeReturnTo, "https://redline.invalid");
+  const checkSessionId = returnUrl.searchParams.get("checkSessionId");
 
   const [{ data: settingRow }, { data: checklistItemRows }, { data: checklistProgressRows }] = await Promise.all([
     supabase
@@ -75,7 +77,8 @@ export default async function ApparatusChecklistPage({
       .select("checklist_item_id, status, note")
       .eq("department_id", currentMember.departmentId)
       .eq("apparatus_id", id)
-      .eq("member_id", currentMember.id),
+      .eq("member_id", currentMember.id)
+      .eq("session_id", checkSessionId ?? "00000000-0000-0000-0000-000000000000"),
   ]);
 
   const checklistRequired =
@@ -119,6 +122,7 @@ export default async function ApparatusChecklistPage({
               : "Apparatus"
           }
           currentMemberId={currentMember.id}
+          checkSessionId={checkSessionId ?? ""}
           checklistRequired={checklistRequired}
           returnTo={safeReturnTo}
           items={items}
