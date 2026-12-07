@@ -2682,7 +2682,8 @@ async function runInspectionsReport(
 					? normalizeText(item.result_status).toLowerCase()
 					: item.is_checked === true ? "checked" : "missing";
 			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus === "needs_review" ? "Needs Review" : rawStatus || "Unknown";
-			if (statusFilter && statusFilter !== "all" && rawStatus !== statusFilter) return [];
+			if (statusFilter === "problem" && rawStatus !== "expired" && rawStatus !== "missing") return [];
+			if (statusFilter && statusFilter !== "all" && statusFilter !== "problem" && rawStatus !== statusFilter) return [];
 			const inspector = memberById.get(String(inspection.member_id ?? "")) ?? "Unknown";
 			const dateLabel = formatDateTimeLabel(String(inspection.created_at ?? ""));
 			const searchable = [assetLabel, item.section_name_snapshot, item.item_label_snapshot, statusLabel, inspector].join(" ").toLowerCase();
@@ -3400,7 +3401,8 @@ async function runApparatusReport(
 			if (!inspection || (apparatusItemFilter && apparatusItemFilter !== "all" && item.apparatus_id !== apparatusItemFilter)) return [];
 			const rawStatus = normalizeText(item.result_status).toLowerCase();
 			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus || "Unknown";
-			if (itemStatusFilter && itemStatusFilter !== "all" && rawStatus !== itemStatusFilter) return [];
+			if (itemStatusFilter === "problem" && rawStatus !== "expired" && rawStatus !== "missing") return [];
+			if (itemStatusFilter && itemStatusFilter !== "all" && itemStatusFilter !== "problem" && rawStatus !== itemStatusFilter) return [];
 			const apparatusName = apparatusNameById.get(item.apparatus_id) ?? item.apparatus_id;
 			const inspector = inspection.member_id ? memberById.get(inspection.member_id) ?? "Unknown" : "Unknown";
 			const dateLabel = formatDateTimeLabel(inspection.created_at);
