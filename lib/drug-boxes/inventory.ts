@@ -96,10 +96,10 @@ export const DRUG_BOX_INVENTORY: readonly DrugInventoryEntry[] = [
 /** The form's sections in source order. */
 export const DRUG_BOX_SECTION_ORDER: readonly string[] = [
   "Narcotics Kit",
+  "RSI Kit",
   "Section 1",
   "Section 2",
   "Section 3",
-  "RSI Kit",
   "EZ-IO",
 ];
 
