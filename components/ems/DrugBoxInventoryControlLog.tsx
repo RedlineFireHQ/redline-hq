@@ -17,7 +17,7 @@ export default function DrugBoxInventoryControlLog({mode}:{mode:"mobile"|"deskto
  const name=(id:string)=>{const p=people.find(x=>x.id===id);return p?p.first_name+" "+p.last_name:"—";};
  return <main className={(mode==="mobile"?"mx-auto max-w-xl":"mx-auto max-w-7xl")+" space-y-5 text-white"}>
  <header className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#292929] to-[#111] p-5"><p className="text-xs font-black uppercase tracking-widest text-red-400">Red Oak Fire Department</p><h1 className="mt-2 text-2xl font-black">Drug Box Inventory Control Log</h1><p className="mt-1 text-sm text-neutral-400">Units 114, 115, 116 and 117 · Running history</p></header>
- <section className="rounded-2xl border border-white/10 bg-[#1b1b1b] p-4"><h2 className="text-lg font-black">New Log Entry</h2>{previous&&<p className="my-3 rounded-lg bg-sky-950/30 p-3 text-sm text-sky-100">Most recent Unit {unit} entry: {new Date(previous.created_at).toLocaleString()} · Box # {previous.box_number}. Enter today's number manually.</p>}
+ <section className="print:hidden rounded-2xl border border-white/10 bg-[#1b1b1b] p-4"><h2 className="text-lg font-black">New Log Entry</h2>{previous&&<p className="my-3 rounded-lg bg-sky-950/30 p-3 text-sm text-sky-100">Most recent Unit {unit} entry: {new Date(previous.created_at).toLocaleString()} · Box # {previous.box_number}. Enter today's number manually.</p>}
  <div className="grid gap-3 sm:grid-cols-2">
  <label><span className={label}>Unit</span><select className={input} value={unit} onChange={e=>setUnit(e.target.value)}>{units.map(x=><option key={x}>{x}</option>)}</select></label>
  <label><span className={label}>Date</span><input className={input} type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
