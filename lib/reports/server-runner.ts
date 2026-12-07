@@ -2629,8 +2629,8 @@ async function runInspectionsReport(
 	const groundLadderFilter = normalizeText(request.filters.ground_ladder_id);
 	const inspectionResultFilter = normalizeText(request.filters.inspection_result).toLowerCase();
 	const dueStatusFilter = normalizeText(request.filters.due_status).toLowerCase();
-	if (reportType === "pediatric-bag-items" || reportType === "drug-box-items") {
-		const pediatric = reportType === "pediatric-bag-items";
+	if (reportType === "pediatric-bag-items" || reportType === "drug-box-items" || reportType === "pediatric-bag-expired" || reportType === "drug-box-expired" || reportType === "pediatric-bag-complete" || reportType === "drug-box-complete") {
+		const pediatric = reportType === "pediatric-bag-items" || reportType === "pediatric-bag-expired" || reportType === "pediatric-bag-complete";
 		const inspectionTable = pediatric ? "pediatric_bag_inspections" : "drug_box_inspections";
 		const resultTable = pediatric ? "pediatric_bag_checklist_results" : "drug_box_checklist_results";
 		const assetTable = pediatric ? "pediatric_bags" : "drug_boxes";
@@ -2682,6 +2682,7 @@ async function runInspectionsReport(
 					? normalizeText(item.result_status).toLowerCase()
 					: item.is_checked === true ? "checked" : "missing";
 			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus === "needs_review" ? "Needs Review" : rawStatus || "Unknown";
+			if ((reportType === "pediatric-bag-expired" || reportType === "drug-box-expired") && rawStatus !== "expired") return [];
 			if (statusFilter === "problem" && rawStatus !== "expired" && rawStatus !== "missing") return [];
 			if (statusFilter && statusFilter !== "all" && statusFilter !== "problem" && rawStatus !== statusFilter) return [];
 			const inspector = memberById.get(String(inspection.member_id ?? "")) ?? "Unknown";
@@ -3369,7 +3370,7 @@ async function runApparatusReport(
 			? source.columns.filter((column) => pumpTestingColumnKeys.has(column.key))
 			: source.columns.filter((column) => overviewColumnKeys.has(column.key));
 
-	if (reportType === "checklist-items") {
+	if (reportType === "checklist-items" || reportType === "expired-items" || reportType === "complete-checklist-items") {
 		const inspectionsQuery = await context.supabase
 			.from("apparatus_inspections")
 			.select("id, apparatus_id, member_id, created_at, status")
@@ -3401,6 +3402,7 @@ async function runApparatusReport(
 			if (!inspection || (apparatusItemFilter && apparatusItemFilter !== "all" && item.apparatus_id !== apparatusItemFilter)) return [];
 			const rawStatus = normalizeText(item.result_status).toLowerCase();
 			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus || "Unknown";
+			if (reportType === "expired-items" && rawStatus !== "expired") return [];
 			if (itemStatusFilter === "problem" && rawStatus !== "expired" && rawStatus !== "missing") return [];
 			if (itemStatusFilter && itemStatusFilter !== "all" && itemStatusFilter !== "problem" && rawStatus !== itemStatusFilter) return [];
 			const apparatusName = apparatusNameById.get(item.apparatus_id) ?? item.apparatus_id;
