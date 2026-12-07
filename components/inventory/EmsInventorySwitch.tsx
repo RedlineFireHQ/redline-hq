@@ -3,8 +3,9 @@
 import Link from "next/link";
 
 type EmsInventorySwitchProps = {
-  activeView: "supplies" | "equipment" | "ems-bags" | "pediatric-bags" | "drug-box";
+  activeView: "supplies" | "equipment" | "ems-bags" | "pediatric-bags" | "drug-box" | "drug-box-log";
   outOfServiceCount?: number;
+  showDrugBoxLog?: boolean;
 };
 
 function tabClasses(isActive: boolean) {
@@ -14,7 +15,7 @@ function tabClasses(isActive: boolean) {
     : `${base} border-white/10 bg-[#1b1b1b] text-neutral-300 hover:bg-[#242424]`;
 }
 
-export default function EmsInventorySwitch({ activeView, outOfServiceCount }: EmsInventorySwitchProps) {
+export default function EmsInventorySwitch({ activeView, outOfServiceCount, showDrugBoxLog = false }: EmsInventorySwitchProps) {
   const bagsActive = activeView === "ems-bags" || activeView === "pediatric-bags" || activeView === "drug-box";
   return (
     <section className="rounded-xl border border-neutral-800 bg-[#242424] p-3">
@@ -26,6 +27,7 @@ export default function EmsInventorySwitch({ activeView, outOfServiceCount }: Em
             <Link href="/inventory/ems-equipment" className={tabClasses(activeView === "equipment")}>Equipment</Link>
             <Link href="/inventory/ems-bags" className={tabClasses(bagsActive)}>EMS Bags</Link>
             <Link href="/inventory/ems-expirations" className={tabClasses(false)}>Expiration Dates</Link>
+            {showDrugBoxLog || activeView === "drug-box-log" ? <Link href="/inventory/ems-drug-box-log" className={tabClasses(activeView === "drug-box-log")}>Drug Box Inventory Control Log</Link> : null}
           </div>
         </div>
         {typeof outOfServiceCount === "number" ? (

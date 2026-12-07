@@ -277,6 +277,11 @@ export default function MobilePediatricBagCheck({
                   </div>
                 </Link>
               ))}
+              {departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97" ? (
+                <Link href="/mobile/ems-drug-box-log" className="flex min-h-40 flex-col justify-between rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-[#123126] to-[#101815] p-4 text-left">
+                  <span className="text-3xl">📋</span><span><span className="block text-base font-black">Drug Box Inventory Control Log</span><span className="mt-1 block text-[10px] font-black uppercase tracking-wide text-emerald-200">Open Daily Log →</span></span>
+                </Link>
+              ) : null}
             </div>
             {outstandingReplacements.length > 0 ? (
               <section className="rounded-2xl border border-amber-500/40 bg-amber-950/20 p-4">
