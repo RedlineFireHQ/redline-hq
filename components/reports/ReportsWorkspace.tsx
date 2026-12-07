@@ -212,6 +212,9 @@ function getVisibleInspectionsFilters(source: ReportSourceConfig | null, reportT
 		relevantKeys.add("inspection_result");
 		relevantKeys.add("due_status");
 	}
+	if (selectedType.startsWith("pediatric-bag-")) relevantKeys.add("bag_label");
+	if (selectedType.startsWith("drug-box-")) relevantKeys.add("squad_number");
+	if (selectedType.startsWith("pediatric-bag-") || selectedType.startsWith("drug-box-")) relevantKeys.add("item_status");
 
 	return source.filters.filter((filter) => relevantKeys.has(filter.key));
 }
@@ -494,6 +497,8 @@ export default function ReportsWorkspace({
 	inspectionGroundLadders = [],
 	emsEquipment = [],
 	emsSupplies = [],
+	pediatricBags = [],
+	drugBoxes = [],
 }: ReportsWorkspaceProps) {
 	const [selectedCategory, setSelectedCategory] = useState<string>("");
 	const [searchTerm, setSearchTerm] = useState("");
