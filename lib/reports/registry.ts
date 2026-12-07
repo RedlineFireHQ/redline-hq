@@ -407,6 +407,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				type: "select",
 				options: [
 					{ value: "all", label: "All Item Statuses" },
+					{ value: "problem", label: "Expired / Missing Only" },
 					{ value: "checked", label: "Present" },
 					{ value: "expired", label: "Expired" },
 					{ value: "missing", label: "Missing" },
@@ -860,7 +861,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				label: "Checklist Item Status",
 				type: "select",
 				options: [
-					{ value: "all", label: "All Item Statuses" }, { value: "checked", label: "Present" },
+					{ value: "all", label: "All Item Statuses" }, { value: "problem", label: "Expired / Missing Only" }, { value: "checked", label: "Present" },
 					{ value: "expired", label: "Expired" }, { value: "missing", label: "Missing" },
 					{ value: "not_applicable", label: "N/A" }, { value: "deficiency", label: "Deficiency" },
 				],
