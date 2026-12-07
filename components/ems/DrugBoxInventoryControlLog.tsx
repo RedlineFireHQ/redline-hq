@@ -11,7 +11,8 @@ export default function DrugBoxInventoryControlLog({mode}:{mode:"mobile"|"deskto
  const load=useCallback(async()=>{setLoading(true);const p=new URLSearchParams({unit:filterUnit,from,to,currentUnit:unit});const r=await fetch("/api/red-oak-drug-box-log?"+p,{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok){setError(d.error||"Unable to load history");setLoading(false);return;}setEntries(d.entries);setPeople(d.members);setMe(d.currentMemberId);setPreviousEntry(d.previousEntry);setLoading(false);},[filterUnit,from,to,unit]);
  // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch the server-backed history when filters change.
 useEffect(()=>{void load();},[load]);
- const input="block box-border w-full min-w-0 max-w-full rounded-lg border border-neutral-700 bg-[#101010] px-3 py-3 text-white";\n const dateInput=input+" appearance-none";
+ const input="block box-border w-full min-w-0 max-w-full rounded-lg border border-neutral-700 bg-[#101010] px-3 py-3 text-white";
+ const dateInput=input+" appearance-none";
  const label="mb-1 block text-xs font-bold uppercase tracking-wide text-neutral-400";
  const previous=previousEntry?.unit_number===unit?previousEntry:null;
  async function save(){setSaving(true);setError("");setMessage("");const r=await fetch("/api/red-oak-drug-box-log",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({unitNumber:unit,logDate:date,boxNumber:box,patientName:patient,csNumber:cs,ioNumber:io,memberId:me,witnessMemberId:witness})});const d=await r.json();if(!r.ok||!d.ok){setError(d.error||"Unable to save");setSaving(false);return;}setBox("");setPatient("");setCs("");setIo("");setWitness("");setMessage("Entry saved to the permanent history.");await load();setSaving(false);}
