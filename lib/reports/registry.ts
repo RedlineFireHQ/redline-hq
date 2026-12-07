@@ -839,6 +839,30 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 					{ value: "rope-inspections", label: "Rope Inspections" },
 					{ value: "ground-ladder-service-testing", label: "Ground Ladder Service Testing" },
 					{ value: "ground-ladder-inspection", label: "Ground Ladder Inspection" },
+					{ value: "pediatric-bag-items", label: "Pediatric Bag Item Details" },
+					{ value: "drug-box-items", label: "Drug Box Item Details" },
+				],
+			},
+			{
+				key: "bag_label",
+				label: "Pediatric Bag",
+				type: "select",
+				options: [{ value: "all", label: "All Pediatric Bags" }, { value: "A", label: "Bag A" }, { value: "B", label: "Bag B" }, { value: "C", label: "Bag C" }, { value: "D", label: "Bag D" }],
+			},
+			{
+				key: "squad_number",
+				label: "Drug Box / Squad",
+				type: "select",
+				options: [{ value: "all", label: "All Drug Boxes" }, { value: "114", label: "Squad 114" }, { value: "115", label: "Squad 115" }, { value: "116", label: "Squad 116" }, { value: "117", label: "Squad 117" }],
+			},
+			{
+				key: "item_status",
+				label: "Checklist Item Status",
+				type: "select",
+				options: [
+					{ value: "all", label: "All Item Statuses" }, { value: "checked", label: "Present" },
+					{ value: "expired", label: "Expired" }, { value: "missing", label: "Missing" },
+					{ value: "not_applicable", label: "N/A" }, { value: "deficiency", label: "Deficiency" },
 				],
 			},
 			{
