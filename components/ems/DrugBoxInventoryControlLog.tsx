@@ -5,14 +5,14 @@ type Entry={id:string;unit_number:string;log_date:string;box_number:string;patie
 const units=["114","115","116","117"];
 const today=()=>new Date().toLocaleDateString("en-CA");
 export default function DrugBoxInventoryControlLog({mode}:{mode:"mobile"|"desktop"}) {
- const [people,setPeople]=useState<Person[]>([]),[entries,setEntries]=useState<Entry[]>([]),[me,setMe]=useState("");
+ const [people,setPeople]=useState<Person[]>([]),[entries,setEntries]=useState<Entry[]>([]),[me,setMe]=useState(""),[previousEntry,setPreviousEntry]=useState<Entry|null>(null);
  const [unit,setUnit]=useState("114"),[date,setDate]=useState(today()),[box,setBox]=useState(""),[patient,setPatient]=useState(""),[cs,setCs]=useState(""),[io,setIo]=useState(""),[member,setMember]=useState(""),[witness,setWitness]=useState("");
  const [filterUnit,setFilterUnit]=useState("114"),[from,setFrom]=useState(today().slice(0,8)+"01"),[to,setTo]=useState(today()),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
- const load=useCallback(async()=>{setLoading(true);const p=new URLSearchParams({unit:filterUnit,from,to});const r=await fetch("/api/red-oak-drug-box-log?"+p,{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok){setError(d.error||"Unable to load history");setLoading(false);return;}setEntries(d.entries);setPeople(d.members);setMe(d.currentMemberId);setLoading(false);},[filterUnit,from,to]);
+ const load=useCallback(async()=>{setLoading(true);const p=new URLSearchParams({unit:filterUnit,from,to});const r=await fetch("/api/red-oak-drug-box-log?"+p,{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok){setError(d.error||"Unable to load history");setLoading(false);return;}setEntries(d.entries);setPeople(d.members);setMe(d.currentMemberId);setPreviousEntry(d.previousEntry);setLoading(false);},[filterUnit,from,to]);
  useEffect(()=>{void load();},[load]);useEffect(()=>{if(me&&!member)setMember(me);},[me,member]);
  const input="w-full rounded-lg border border-neutral-700 bg-[#101010] px-3 py-3 text-white";
  const label="mb-1 block text-xs font-bold uppercase tracking-wide text-neutral-400";
- const previous=entries.find(e=>e.unit_number===unit);
+ const previous=previousEntry?.unit_number===unit?previousEntry:null;
  async function save(){setSaving(true);setError("");setMessage("");const r=await fetch("/api/red-oak-drug-box-log",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({unitNumber:unit,logDate:date,boxNumber:box,patientName:patient,csNumber:cs,ioNumber:io,memberId:member,witnessMemberId:witness})});const d=await r.json();if(!r.ok||!d.ok){setError(d.error||"Unable to save");setSaving(false);return;}setBox("");setPatient("");setCs("");setIo("");setWitness("");setMessage("Entry saved to the permanent history.");await load();setSaving(false);}
  const name=(id:string)=>{const p=people.find(x=>x.id===id);return p?p.first_name+" "+p.last_name:"—";};
  return <main className={(mode==="mobile"?"mx-auto max-w-xl":"mx-auto max-w-7xl")+" space-y-5 text-white"}>
@@ -25,7 +25,7 @@ export default function DrugBoxInventoryControlLog({mode}:{mode:"mobile"|"deskto
  <label><span className={label}>Patient Name (optional)</span><input className={input} value={patient} onChange={e=>setPatient(e.target.value)}/></label>
  <label><span className={label}>CS # (optional)</span><input className={input} value={cs} onChange={e=>setCs(e.target.value)}/></label>
  <label><span className={label}>IO # (optional)</span><input className={input} value={io} onChange={e=>setIo(e.target.value)}/></label>
- <label><span className={label}>Member completing log</span><select className={input} value={member} onChange={e=>setMember(e.target.value)}><option value="">Select member</option>{people.map(p=><option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}</select></label>
+ <label><span className={label}>Member completing log</span><input className={input+" opacity-80"} value={people.find(p=>p.id===member)?people.find(p=>p.id===member)!.first_name+" "+people.find(p=>p.id===member)!.last_name:"Signed-in member"} readOnly/><span className="text-xs text-neutral-500">Your initials are generated from your signed-in Red Oak personnel record.</span></label>
  <label><span className={label}>Witness</span><select className={input} value={witness} onChange={e=>setWitness(e.target.value)}><option value="">Select witness</option>{people.filter(p=>p.id!==member).map(p=><option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}</select></label></div>
  <button disabled={saving||!box.trim()||!member||!witness} onClick={()=>void save()} className="mt-4 min-h-12 w-full rounded-xl bg-red-600 px-5 py-3 font-black disabled:opacity-50">{saving?"Saving...":"Save Daily Log Entry"}</button>
  {error&&<p role="alert" className="mt-3 rounded bg-red-950 p-3 text-sm text-red-200">{error}</p>}{message&&<p className="mt-3 rounded bg-emerald-950 p-3 text-sm text-emerald-200">{message}</p>}</section>
