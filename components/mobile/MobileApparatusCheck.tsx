@@ -221,11 +221,12 @@ export default function MobileApparatusCheck({
           department_id: departmentId,
           apparatus_id: apparatusId,
           member_id: memberId,
+          session_id: sessionId,
           checklist_item_id: item.id,
           status,
           note,
         },
-        { onConflict: "department_id,apparatus_id,member_id,checklist_item_id" },
+        { onConflict: "session_id,checklist_item_id" },
       );
     if (saveError) {
       setError(saveError.message || "Unable to save this checklist item.");
@@ -251,6 +252,7 @@ export default function MobileApparatusCheck({
         .eq("department_id", departmentId)
         .eq("apparatus_id", apparatusId)
         .eq("member_id", memberId)
+        .eq("session_id", sessionId ?? "00000000-0000-0000-0000-000000000000")
         .eq("status", "checked")
         .in("checklist_item_id", itemIds);
       if (error) {
@@ -270,7 +272,7 @@ export default function MobileApparatusCheck({
     }
     const results = await Promise.all(applicableItems.map((item) => supabase
       .from("apparatus_inspection_checklist_progress")
-      .upsert({ department_id: departmentId, apparatus_id: apparatusId, member_id: memberId, checklist_item_id: item.id, status: "checked", note: null }, { onConflict: "department_id,apparatus_id,member_id,checklist_item_id" })));
+      .upsert({ department_id: departmentId, apparatus_id: apparatusId, member_id: memberId, session_id: sessionId, checklist_item_id: item.id, status: "checked", note: null }, { onConflict: "department_id,apparatus_id,member_id,checklist_item_id" })));
     const failed = results.find((result) => result.error);
     if (failed?.error) {
       setError(failed.error.message || `Unable to mark ${sectionName} as passed. Please retry.`);
@@ -324,6 +326,7 @@ export default function MobileApparatusCheck({
       department_id: departmentId,
       apparatus_id: apparatusId,
       member_id: memberId,
+      session_id: sessionId,
       checklist_item_id: item.id,
       status: "checked" as const,
       note: null,
