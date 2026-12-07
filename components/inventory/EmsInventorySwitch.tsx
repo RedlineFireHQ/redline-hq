@@ -4,7 +4,8 @@ import Link from "next/link";
 
 type EmsInventorySwitchProps = {
   activeView: "supplies" | "equipment" | "ems-bags" | "pediatric-bags" | "drug-box" | "drug-box-log";
-  outOfServiceCount?: number;\n  showDrugBoxLog?: boolean;
+  outOfServiceCount?: number;
+  showDrugBoxLog?: boolean;
 };
 
 function tabClasses(isActive: boolean) {
@@ -25,7 +26,8 @@ export default function EmsInventorySwitch({ activeView, outOfServiceCount, show
             <Link href="/inventory/ems-supplies" className={tabClasses(activeView === "supplies")}>Supplies</Link>
             <Link href="/inventory/ems-equipment" className={tabClasses(activeView === "equipment")}>Equipment</Link>
             <Link href="/inventory/ems-bags" className={tabClasses(bagsActive)}>EMS Bags</Link>
-            <Link href="/inventory/ems-expirations" className={tabClasses(false)}>Expiration Dates</Link>\n            {showDrugBoxLog || activeView === "drug-box-log" ? <Link href="/inventory/ems-drug-box-log" className={tabClasses(activeView === "drug-box-log")}>Drug Box Inventory Control Log</Link> : null}
+            <Link href="/inventory/ems-expirations" className={tabClasses(false)}>Expiration Dates</Link>
+            {showDrugBoxLog || activeView === "drug-box-log" ? <Link href="/inventory/ems-drug-box-log" className={tabClasses(activeView === "drug-box-log")}>Drug Box Inventory Control Log</Link> : null}
           </div>
         </div>
         {typeof outOfServiceCount === "number" ? (
