@@ -2634,10 +2634,7 @@ async function runInspectionsReport(
 		const inspectionTable = pediatric ? "pediatric_bag_inspections" : "drug_box_inspections";
 		const resultTable = pediatric ? "pediatric_bag_checklist_results" : "drug_box_checklist_results";
 		const assetTable = pediatric ? "pediatric_bags" : "drug_boxes";
-		const inspectionSelect = pediatric
-			? "id, pediatric_bag_id, member_id, status, created_at"
-			: "id, drug_box_id, member_id, squad_number, unit_number, created_at";
-		const inspectionQuery = await context.supabase.from(inspectionTable).select(inspectionSelect)
+		const inspectionQuery = await context.supabase.from(inspectionTable).select("*")
 			.eq("department_id", context.departmentId).gte("created_at", fromIso).lt("created_at", toExclusiveIso)
 			.order("created_at", { ascending: false });
 		if (inspectionQuery.error) return buildError("QUERY_ERROR", inspectionQuery.error.message || "Unable to load EMS bag inspection history.");
