@@ -2629,6 +2629,98 @@ async function runInspectionsReport(
 	const groundLadderFilter = normalizeText(request.filters.ground_ladder_id);
 	const inspectionResultFilter = normalizeText(request.filters.inspection_result).toLowerCase();
 	const dueStatusFilter = normalizeText(request.filters.due_status).toLowerCase();
+	if (reportType === "pediatric-bag-items" || reportType === "drug-box-items" || reportType === "pediatric-bag-expired" || reportType === "drug-box-expired" || reportType === "pediatric-bag-complete" || reportType === "drug-box-complete") {
+		const pediatric = reportType === "pediatric-bag-items" || reportType === "pediatric-bag-expired" || reportType === "pediatric-bag-complete";
+		const inspectionTable = pediatric ? "pediatric_bag_inspections" : "drug_box_inspections";
+		const resultTable = pediatric ? "pediatric_bag_checklist_results" : "drug_box_checklist_results";
+		const assetTable = pediatric ? "pediatric_bags" : "drug_boxes";
+		const inspectionQuery = await context.supabase.from(inspectionTable).select("*")
+			.eq("department_id", context.departmentId).gte("created_at", fromIso).lt("created_at", toExclusiveIso)
+			.order("created_at", { ascending: false });
+		if (inspectionQuery.error) return buildError("QUERY_ERROR", inspectionQuery.error.message || "Unable to load EMS bag inspection history.");
+		const inspections = (inspectionQuery.data ?? []) as Array<Record<string, unknown>>;
+		const ids = inspections.map((row) => String(row.id));
+		const assetIds = Array.from(new Set(inspections.map((row) => String(row[pediatric ? "pediatric_bag_id" : "drug_box_id"]))));
+		const memberIds = Array.from(new Set(inspections.map((row) => String(row.member_id ?? "")).filter(Boolean)));
+		const [resultsQuery, assetsQuery, membersQuery] = await Promise.all([
+			ids.length ? context.supabase.from(resultTable).select(pediatric
+				? "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, result_status, expiration_snapshot, item_order"
+				: "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, is_checked, expiration_snapshot, item_order")
+				.eq("department_id", context.departmentId).in("inspection_id", ids).order("item_order", { ascending: true })
+				: Promise.resolve({ data: [], error: null }),
+			assetIds.length ? context.supabase.from(assetTable).select(pediatric ? "id, bag_label, display_name" : "id, squad_number, display_name")
+				.eq("department_id", context.departmentId).in("id", assetIds) : Promise.resolve({ data: [], error: null }),
+			memberIds.length ? context.supabase.from("members").select("id, first_name, last_name").eq("department_id", context.departmentId).in("id", memberIds)
+				: Promise.resolve({ data: [], error: null }),
+		]);
+		if (resultsQuery.error || assetsQuery.error || membersQuery.error) return buildError("QUERY_ERROR", resultsQuery.error?.message || assetsQuery.error?.message || membersQuery.error?.message || "Unable to load EMS checklist details.");
+		const assetById = new Map(((assetsQuery.data ?? []) as Array<Record<string, string>>).map((row) => [row.id, row]));
+		const memberById = new Map(((membersQuery.data ?? []) as MemberNameRow[]).map((row) => [row.id, formatMemberName(row)]));
+		const inspectionById = new Map(inspections.map((row) => [String(row.id), row]));
+		const assetFilter = normalizeText(request.filters[pediatric ? "bag_label" : "squad_number"]);
+		const statusFilter = normalizeText(request.filters.item_status).toLowerCase();
+		const rows: ReportRow[] = ((resultsQuery.data ?? []) as Array<Record<string, unknown>>).flatMap((item) => {
+			const inspection = inspectionById.get(String(item.inspection_id));
+			if (!inspection) return [];
+			const assetId = String(inspection[pediatric ? "pediatric_bag_id" : "drug_box_id"]);
+			const asset = assetById.get(assetId);
+			if (!asset) return [];
+			const assetLabel = pediatric ? String(asset.bag_label ?? asset.display_name) : String(asset.squad_number ?? asset.display_name);
+			if (assetFilter && assetFilter !== "all" && assetLabel !== assetFilter) return [];
+			const expirationSnapshot = Array.isArray(item.expiration_snapshot) ? item.expiration_snapshot as Array<Record<string, unknown>> : [];
+			const expiredDates = expirationSnapshot
+				.filter((entry) => typeof entry?.expiration_date === "string"
+					&& /^\d{4}-\d{2}-\d{2}$/.test(entry.expiration_date)
+					&& entry.expiration_date < String(inspection.created_at ?? "").slice(0, 10))
+				.map((entry) => String(entry.expiration_date));
+			const hasExpiredSnapshot = expiredDates.length > 0;
+			const rawStatus = hasExpiredSnapshot
+				? "expired"
+				: pediatric
+					? normalizeText(item.result_status).toLowerCase()
+					: item.is_checked === true ? "checked" : "missing";
+			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus === "needs_review" ? "Needs Review" : rawStatus || "Unknown";
+			if ((reportType === "pediatric-bag-expired" || reportType === "drug-box-expired") && rawStatus !== "expired") return [];
+			if (statusFilter === "problem" && rawStatus !== "expired" && rawStatus !== "missing") return [];
+			if (statusFilter && statusFilter !== "all" && statusFilter !== "problem" && rawStatus !== statusFilter) return [];
+			const inspector = memberById.get(String(inspection.member_id ?? "")) ?? "Unknown";
+			const dateLabel = formatDateTimeLabel(String(inspection.created_at ?? ""));
+			const searchable = [assetLabel, item.section_name_snapshot, item.item_label_snapshot, statusLabel, inspector].join(" ").toLowerCase();
+			if (searchTerm && !searchable.includes(searchTerm)) return [];
+			return [{
+				inspection_date: dateLabel,
+				equipment: pediatric ? `Pediatric Bag ${assetLabel}` : `Drug Box ${assetLabel}`,
+				unit_number: String(inspection.unit_number ?? "-"),
+				inspector,
+				section: String(item.section_name_snapshot ?? "-"),
+				checklist_item: String(item.item_label_snapshot ?? "-"),
+				required_quantity: item.required_quantity_snapshot == null ? "-" : String(item.required_quantity_snapshot),
+				expiration_date: expiredDates.sort()[0] ?? "-",
+				item_status: statusLabel,
+				inspection_id: String(inspection.id),
+			}];
+		});
+		const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+		const page = Math.max(1, Number(request.page) || 1);
+		const columns = [
+			{ key: "inspection_date", label: "Inspection Date" }, { key: "equipment", label: pediatric ? "Pediatric Bag" : "Drug Box" },
+			{ key: "unit_number", label: "Unit" }, { key: "inspector", label: "Checked By" }, { key: "section", label: "Section" },
+			{ key: "checklist_item", label: "Checklist Item" }, { key: "required_quantity", label: "Required Qty" }, { key: "expiration_date", label: "Expiration Date" }, { key: "item_status", label: "Item Status" },
+		];
+		return {
+			ok: true, comingSoon: false, source: { key: source.key, name: source.name, description: source.description },
+			departmentName: context.departmentName, generatedAt: new Date().toISOString(),
+			period: { from: request.dateRange.from, to: request.dateRange.to, label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to), basisLabel: "Inspection Date" },
+			filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm),
+			summary: [
+				{ label: "Checklist Item Results", value: String(rows.length) },
+				{ label: "Expired", value: String(rows.filter((row) => row.item_status === "Expired").length) },
+				{ label: "Missing", value: String(rows.filter((row) => row.item_status === "Missing").length) },
+			],
+			columns, rows: rows.slice((page - 1) * pageSize, page * pageSize), totalRows: rows.length, page, pageSize,
+		};
+	}
+
 	const includeAllInspectionTypes = reportType === "all-inspections";
 	const includeFireHose = includeAllInspectionTypes || reportType === "fire-hose-testing";
 	const includeScbaCylinderHydro = includeAllInspectionTypes || reportType === "scba-cylinder-hydrostatic-testing";
@@ -3276,6 +3368,79 @@ async function runApparatusReport(
 		: reportType === "pump-testing"
 			? source.columns.filter((column) => pumpTestingColumnKeys.has(column.key))
 			: source.columns.filter((column) => overviewColumnKeys.has(column.key));
+
+	if (reportType === "checklist-items" || reportType === "expired-items" || reportType === "complete-checklist-items") {
+		const inspectionsQuery = await context.supabase
+			.from("apparatus_inspections")
+			.select("id, apparatus_id, member_id, created_at, status")
+			.eq("department_id", context.departmentId)
+			.gte("created_at", fromIso)
+			.lt("created_at", toExclusiveIso)
+			.order("created_at", { ascending: false });
+		if (inspectionsQuery.error) return buildError("QUERY_ERROR", inspectionsQuery.error.message || "Unable to load apparatus inspections.");
+		const inspections = (inspectionsQuery.data ?? []) as Array<{ id: string; apparatus_id: string; member_id: string | null; created_at: string; status: string | null }>;
+		const inspectionIds = inspections.map((row) => row.id);
+		const apparatusIdsForItems = Array.from(new Set(inspections.map((row) => row.apparatus_id)));
+		const [resultsQuery, apparatusForItemsQuery, membersForItemsQuery] = await Promise.all([
+			inspectionIds.length ? context.supabase.from("apparatus_inspection_checklist_results").select("inspection_id, apparatus_id, section_name_snapshot, item_label_snapshot, result_status, item_order").eq("department_id", context.departmentId).in("inspection_id", inspectionIds).order("item_order", { ascending: true }) : Promise.resolve({ data: [], error: null }),
+			apparatusIdsForItems.length ? context.supabase.from("apparatus").select("id, name").eq("department_id", context.departmentId).in("id", apparatusIdsForItems) : Promise.resolve({ data: [], error: null }),
+			Array.from(new Set(inspections.map((row) => row.member_id).filter((id): id is string => Boolean(id)))).length
+				? context.supabase.from("members").select("id, first_name, last_name").eq("department_id", context.departmentId).in("id", Array.from(new Set(inspections.map((row) => row.member_id).filter((id): id is string => Boolean(id)))))
+				: Promise.resolve({ data: [], error: null }),
+		]);
+		if (resultsQuery.error || apparatusForItemsQuery.error || membersForItemsQuery.error) {
+			return buildError("QUERY_ERROR", resultsQuery.error?.message || apparatusForItemsQuery.error?.message || membersForItemsQuery.error?.message || "Unable to load checklist item history.");
+		}
+		const apparatusNameById = new Map(((apparatusForItemsQuery.data ?? []) as Array<{ id: string; name: string }>).map((row) => [row.id, row.name]));
+		const memberById = new Map(((membersForItemsQuery.data ?? []) as MemberNameRow[]).map((row) => [row.id, formatMemberName(row)]));
+		const inspectionById = new Map(inspections.map((row) => [row.id, row]));
+		const itemStatusFilter = normalizeText(request.filters.item_status).toLowerCase();
+		const apparatusItemFilter = normalizeText(request.filters.apparatus_id);
+		const rows: ReportRow[] = ((resultsQuery.data ?? []) as Array<{ inspection_id: string; apparatus_id: string; section_name_snapshot: string; item_label_snapshot: string; result_status: string; item_order: number }>).flatMap((item) => {
+			const inspection = inspectionById.get(item.inspection_id);
+			if (!inspection || (apparatusItemFilter && apparatusItemFilter !== "all" && item.apparatus_id !== apparatusItemFilter)) return [];
+			const rawStatus = normalizeText(item.result_status).toLowerCase();
+			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus || "Unknown";
+			if (reportType === "expired-items" && rawStatus !== "expired") return [];
+			if (itemStatusFilter === "problem" && rawStatus !== "expired" && rawStatus !== "missing") return [];
+			if (itemStatusFilter && itemStatusFilter !== "all" && itemStatusFilter !== "problem" && rawStatus !== itemStatusFilter) return [];
+			const apparatusName = apparatusNameById.get(item.apparatus_id) ?? item.apparatus_id;
+			const inspector = inspection.member_id ? memberById.get(inspection.member_id) ?? "Unknown" : "Unknown";
+			const dateLabel = formatDateTimeLabel(inspection.created_at);
+			const searchable = [apparatusName, item.section_name_snapshot, item.item_label_snapshot, statusLabel, inspector, dateLabel].join(" ").toLowerCase();
+			if (searchTerm && !searchable.includes(searchTerm)) return [];
+			return [{
+				inspection_date: dateLabel,
+				apparatus_name: apparatusName,
+				inspector,
+				section: item.section_name_snapshot,
+				checklist_item: item.item_label_snapshot,
+				item_status: statusLabel,
+				inspection_status: inspection.status ?? "-",
+				inspection_id: inspection.id,
+			}];
+		});
+		const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+		const page = Math.max(1, Number(request.page) || 1);
+		const columns = [
+			{ key: "inspection_date", label: "Inspection Date" }, { key: "apparatus_name", label: "Apparatus" },
+			{ key: "inspector", label: "Checked By" }, { key: "section", label: "Section" },
+			{ key: "checklist_item", label: "Checklist Item" }, { key: "item_status", label: "Item Status" },
+			{ key: "inspection_status", label: "Overall Check" },
+		];
+		return {
+			ok: true, comingSoon: false, source: { key: source.key, name: source.name, description: source.description },
+			departmentName: context.departmentName, generatedAt: new Date().toISOString(),
+			period: { from: request.dateRange.from, to: request.dateRange.to, label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to), basisLabel: "Inspection Date" },
+			filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm),
+			summary: [
+				{ label: "Checklist Item Results", value: String(rows.length) },
+				{ label: "Expired", value: String(rows.filter((row) => row.item_status === "Expired").length) },
+				{ label: "Missing", value: String(rows.filter((row) => row.item_status === "Missing").length) },
+			],
+			columns, rows: rows.slice((page - 1) * pageSize, page * pageSize), totalRows: rows.length, page, pageSize,
+		};
+	}
 
 	const apparatusQuery = await context.supabase
 		.from("apparatus")
