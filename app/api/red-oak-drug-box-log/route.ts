@@ -12,12 +12,12 @@ async function ctx() {
 }
 export async function GET(request: Request) {
   const c = await ctx(); if ("response" in c) return c.response;
-  const u = new URL(request.url), unit = u.searchParams.get("unit") || "all";
+  const u = new URL(request.url), unit = u.searchParams.get("unit") || "all", currentUnit = u.searchParams.get("currentUnit") || "114";
   let q = c.supabase.from("drug_box_inventory_control_logs").select("*").eq("department_id",DEPT).order("log_date",{ascending:false}).order("created_at",{ascending:false});
   if (unit !== "all") { if (!UNITS.includes(unit)) return Response.json({ok:false,error:"Invalid unit."},{status:400}); q=q.eq("unit_number",unit); }
   const from=u.searchParams.get("from"), to=u.searchParams.get("to");
   if(from) q=q.gte("log_date",from); if(to) q=q.lte("log_date",to);
-  const [logs,people,previous]=await Promise.all([q,c.supabase.from("members").select("id,first_name,last_name").eq("department_id",DEPT).eq("active",true),c.supabase.from("drug_box_inventory_control_logs").select("*").eq("department_id",DEPT).eq("unit_number",unit==="all"?"114":unit).order("created_at",{ascending:false}).limit(1).maybeSingle()]);
+  const [logs,people,previous]=await Promise.all([q,c.supabase.from("members").select("id,first_name,last_name").eq("department_id",DEPT).eq("active",true),c.supabase.from("drug_box_inventory_control_logs").select("*").eq("department_id",DEPT).eq("unit_number",UNITS.includes(currentUnit)?currentUnit:"114").order("created_at",{ascending:false}).limit(1).maybeSingle()]);
   if(logs.error||people.error) return Response.json({ok:false,error:logs.error?.message||people.error?.message},{status:400});
   return Response.json({ok:true,entries:logs.data||[],members:people.data||[],currentMemberId:c.member.id,previousEntry:previous.data||null});
 }
