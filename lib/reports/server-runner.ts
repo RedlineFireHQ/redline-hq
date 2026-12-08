@@ -1752,8 +1752,11 @@ async function runEmsReport(
 	fromIso: string,
 	toExclusiveIso: string,
 ): Promise<ReportRunResponse> {
-	const searchTerm = normalizeText(request.searchTerm).toLowerCase();
 	const reportType = normalizeText(request.filters.report_type).toLowerCase() || "supplies";
+	if (["pediatric-bag-complete", "drug-box-complete", "drug-box-narcotics", "drug-box-rsi"].includes(reportType)) {
+		return runInspectionsReport(request, context, source, fromIso, toExclusiveIso);
+	}
+	const searchTerm = normalizeText(request.searchTerm).toLowerCase();
 	const memberFilter = normalizeText(request.filters.member_id);
 	const trainingCategoryFilter = normalizeText(request.filters.training_category_id);
 	const equipmentIdFilter = normalizeText(request.filters.equipment_id);
