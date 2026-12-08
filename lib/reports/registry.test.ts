@@ -16,8 +16,8 @@ test("EMS report is available and exposes real report fields", () => {
   const reportTypeOptions = source.filters.find((filter) => filter.key === "report_type")?.options ?? [];
   assert.deepEqual(
     reportTypeOptions.map((option) => option.value),
-    ["certification-status", "training", "equipment", "supplies"],
-    "EMS report type options should map exactly to certification status, training, equipment, and supplies",
+    ["certification-status", "training", "equipment", "supplies", "pediatric-bag-complete", "drug-box-complete", "drug-box-narcotics", "drug-box-rsi"],
+    "EMS report type options should include core EMS reports plus pediatric bag and drug box inspection reports",
   );
   assert.ok(reportTypeOptions.some((option) => option.value === "certification-status"), "EMS report should include an EMS Certification Status option");
   assert.ok(reportTypeOptions.some((option) => option.value === "supplies"), "EMS report should include an EMS Supplies option");
