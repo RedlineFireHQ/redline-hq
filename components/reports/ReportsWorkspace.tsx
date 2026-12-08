@@ -148,7 +148,7 @@ function getVisibleEmsFilters(source: ReportSourceConfig | null, reportType: str
 	} else if (selectedType === "supply-expiration") {
 		relevantKeys.add("supply_id");
 		relevantKeys.add("expiration_window");
-	} else if (selectedType === "pediatric-bag-complete") {
+	} else if (selectedType.startsWith("pediatric-bag-")) {
 		relevantKeys.add("bag_label");
 		relevantKeys.add("item_status");
 	} else if (selectedType.startsWith("drug-box-")) {
