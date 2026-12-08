@@ -2629,8 +2629,9 @@ async function runInspectionsReport(
 	const groundLadderFilter = normalizeText(request.filters.ground_ladder_id);
 	const inspectionResultFilter = normalizeText(request.filters.inspection_result).toLowerCase();
 	const dueStatusFilter = normalizeText(request.filters.due_status).toLowerCase();
-	if (reportType === "pediatric-bag-items" || reportType === "drug-box-items" || reportType === "pediatric-bag-expired" || reportType === "drug-box-expired" || reportType === "pediatric-bag-complete" || reportType === "drug-box-complete") {
+	if (reportType === "pediatric-bag-items" || reportType === "drug-box-items" || reportType === "pediatric-bag-expired" || reportType === "drug-box-expired" || reportType === "pediatric-bag-complete" || reportType === "drug-box-complete" || reportType === "drug-box-narcotics" || reportType === "drug-box-rsi") {
 		const pediatric = reportType === "pediatric-bag-items" || reportType === "pediatric-bag-expired" || reportType === "pediatric-bag-complete";
+		const sectionFilter = reportType === "drug-box-narcotics" ? "Narcotics Kit" : reportType === "drug-box-rsi" ? "RSI Kit" : "";
 		const inspectionTable = pediatric ? "pediatric_bag_inspections" : "drug_box_inspections";
 		const resultTable = pediatric ? "pediatric_bag_checklist_results" : "drug_box_checklist_results";
 		const assetTable = pediatric ? "pediatric_bags" : "drug_boxes";
@@ -2667,6 +2668,10 @@ async function runInspectionsReport(
 			if (!asset) return [];
 			const assetLabel = pediatric ? String(asset.bag_label ?? asset.display_name) : String(asset.squad_number ?? asset.display_name);
 			if (assetFilter && assetFilter !== "all" && assetLabel !== assetFilter) return [];
+			const savedSection = normalizeText(item.section_name_snapshot).toLowerCase();
+			const expectedSection = sectionFilter.toLowerCase();
+			const expectedSectionWithoutKit = expectedSection.replace(/ kit$/, "");
+			if (sectionFilter && savedSection !== expectedSection && savedSection !== expectedSectionWithoutKit) return [];
 			const expirationSnapshot = Array.isArray(item.expiration_snapshot) ? item.expiration_snapshot as Array<Record<string, unknown>> : [];
 			const expiredDates = expirationSnapshot
 				.filter((entry) => typeof entry?.expiration_date === "string"

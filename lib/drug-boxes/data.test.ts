@@ -29,6 +29,18 @@ type Inserted = { table: string; rows: Row[] };
 function createMock(tables: Record<string, Row[]>) {
   const inserted: Inserted[] = [];
   const rpcCalls: Array<{ name: string; args: unknown }> = [];
+  // The production data layer resolves stable UI keys against department-owned
+  // UUID checklist rows before it writes an inspection snapshot.
+  tables.drug_box_checklist_items ??= getDrugTemplateItems().map((item, index) => ({
+    id: `db-item-${index}`,
+    department_id: RED_OAK,
+    section_name: item.sectionName,
+    item_label: item.itemLabel,
+    required_quantity: item.requiredQuantity,
+    source_quantity_text: item.sourceQuantityText,
+    display_order: index,
+    is_active: true,
+  }));
 
   class Builder {
     private readonly table: string;
@@ -197,8 +209,10 @@ test("DRUGDB4a. expired drug-box items are persisted distinctly", async () => {
   });
   const resultsInsert = mock.inserted.find((i) => i.table === "drug_box_checklist_results");
   assert.ok(resultsInsert);
-  const expired = resultsInsert.rows.find((r) => r.checklist_item_id === expiredId);
-  assert.ok(expired, "expired result must retain its checklist item id");
+  const expired = resultsInsert.rows.find((r) => r.item_label_snapshot === template[2].itemLabel);
+  assert.ok(expired, "expired result must be present in the saved snapshot");
+  // The snapshot stores the department-owned database UUID, not the UI display key.
+  assert.equal(expired?.checklist_item_id, "db-item-2");
   assert.equal(expired?.result_status, "expired");
   assert.equal(expired?.is_checked, false);
 });
