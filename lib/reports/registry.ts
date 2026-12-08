@@ -667,6 +667,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 					{ value: "training", label: "EMS Training" },
 					{ value: "equipment", label: "EMS Equipment" },
 					{ value: "supplies", label: "EMS Supplies" },
+					{ value: "supply-expiration", label: "EMS Supply Expiration" },
 					{ value: "pediatric-bag-complete", label: "Pediatric Bag — Complete Inspection Detail" },
 					{ value: "drug-box-complete", label: "Drug Box — Complete Inspection Detail" },
 					{ value: "drug-box-narcotics", label: "Drug Box — Narcotics" },
