@@ -29,6 +29,18 @@ type Inserted = { table: string; rows: Row[] };
 function createMock(tables: Record<string, Row[]>) {
   const inserted: Inserted[] = [];
   const rpcCalls: Array<{ name: string; args: unknown }> = [];
+  // The production data layer resolves stable UI keys against department-owned
+  // UUID checklist rows before it writes an inspection snapshot.
+  tables.drug_box_checklist_items ??= getDrugTemplateItems().map((item, index) => ({
+    id: `db-item-${index}`,
+    department_id: RED_OAK,
+    section_name: item.sectionName,
+    item_label: item.itemLabel,
+    required_quantity: item.requiredQuantity,
+    source_quantity_text: item.sourceQuantityText,
+    display_order: index,
+    is_active: true,
+  }));
 
   class Builder {
     private readonly table: string;
