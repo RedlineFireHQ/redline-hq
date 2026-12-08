@@ -409,7 +409,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				type: "select",
 				options: [
 					{ value: "all", label: "All Item Statuses" },
-										{ value: "checked", label: "Present" },
+					{ value: "checked", label: "Present" },
 					{ value: "expired", label: "Expired" },
 					{ value: "missing", label: "Missing" },
 					{ value: "not_applicable", label: "N/A" },
@@ -667,6 +667,10 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 					{ value: "training", label: "EMS Training" },
 					{ value: "equipment", label: "EMS Equipment" },
 					{ value: "supplies", label: "EMS Supplies" },
+					{ value: "pediatric-bag-complete", label: "Pediatric Bag — Complete Inspection Detail" },
+					{ value: "drug-box-complete", label: "Drug Box — Complete Inspection Detail" },
+					{ value: "drug-box-narcotics", label: "Drug Box — Narcotics" },
+					{ value: "drug-box-rsi", label: "Drug Box — RSI" },
 				],
 			},
 			{
@@ -866,10 +870,6 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 					{ value: "rope-inspections", label: "Rope Inspections" },
 					{ value: "ground-ladder-service-testing", label: "Ground Ladder Service Testing" },
 					{ value: "ground-ladder-inspection", label: "Ground Ladder Inspection" },
-					{ value: "pediatric-bag-complete", label: "Pediatric Bag — Complete Inspection Detail" },
-					{ value: "drug-box-complete", label: "Drug Box — Complete Inspection Detail" },
-					{ value: "drug-box-narcotics", label: "Drug Box — Narcotics" },
-					{ value: "drug-box-rsi", label: "Drug Box — RSI" },
 				],
 			},
 			{
