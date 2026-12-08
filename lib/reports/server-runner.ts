@@ -1791,7 +1791,7 @@ async function runEmsReport(
 			return buildError("QUERY_ERROR", departmentQuery.error?.message || batchesQuery.error?.message || "Unable to load EMS supply expiration batches.");
 		}
 		if (departmentQuery.data?.ems_expiration_tracking_enabled !== true) {
-			return buildError("EMS_EXPIRATION_DISABLED", "EMS supply expiration tracking is turned off for this department. Enable it in EMS Supplies to run this report.");
+			return buildError("QUERY_ERROR", "EMS supply expiration tracking is turned off for this department. Enable it in EMS Supplies to run this report.");
 		}
 
 		const today = new Date().toISOString().slice(0, 10);
