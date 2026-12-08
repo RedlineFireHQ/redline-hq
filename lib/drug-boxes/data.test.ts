@@ -209,8 +209,10 @@ test("DRUGDB4a. expired drug-box items are persisted distinctly", async () => {
   });
   const resultsInsert = mock.inserted.find((i) => i.table === "drug_box_checklist_results");
   assert.ok(resultsInsert);
-  const expired = resultsInsert.rows.find((r) => r.checklist_item_id === expiredId);
-  assert.ok(expired, "expired result must retain its checklist item id");
+  const expired = resultsInsert.rows.find((r) => r.item_label_snapshot === template[2].itemLabel);
+  assert.ok(expired, "expired result must be present in the saved snapshot");
+  // The snapshot stores the department-owned database UUID, not the UI display key.
+  assert.equal(expired?.checklist_item_id, "db-item-2");
   assert.equal(expired?.result_status, "expired");
   assert.equal(expired?.is_checked, false);
 });
