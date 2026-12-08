@@ -409,8 +409,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				type: "select",
 				options: [
 					{ value: "all", label: "All Item Statuses" },
-					{ value: "problem", label: "Expired / Missing Only" },
-					{ value: "checked", label: "Present" },
+										{ value: "checked", label: "Present" },
 					{ value: "expired", label: "Expired" },
 					{ value: "missing", label: "Missing" },
 					{ value: "not_applicable", label: "N/A" },
@@ -671,6 +670,31 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				],
 			},
 			{
+				key: "bag_label",
+				label: "Pediatric Bag (optional)",
+				type: "text",
+				placeholder: "Enter a bag label, or leave blank for all",
+			},
+			{
+				key: "squad_number",
+				label: "Drug Box / Squad (optional)",
+				type: "text",
+				placeholder: "Enter a squad number, or leave blank for all",
+			},
+			{
+				key: "item_status",
+				label: "Checklist Item Status",
+				type: "select",
+				options: [
+					{ value: "all", label: "All Item Statuses" },
+					{ value: "checked", label: "Present" },
+					{ value: "expired", label: "Expired" },
+					{ value: "missing", label: "Missing" },
+					{ value: "not_applicable", label: "N/A" },
+					{ value: "deficiency", label: "Deficiency" },
+				],
+			},
+			{
 				key: "report_scope",
 				label: "Report Scope",
 				type: "select",
@@ -846,28 +870,6 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 					{ value: "drug-box-complete", label: "Drug Box — Complete Inspection Detail" },
 					{ value: "drug-box-narcotics", label: "Drug Box — Narcotics" },
 					{ value: "drug-box-rsi", label: "Drug Box — RSI" },
-				],
-			},
-			{
-				key: "bag_label",
-				label: "Pediatric Bag (optional)",
-				type: "text",
-				placeholder: "Enter a bag label, or leave blank for all",
-			},
-			{
-				key: "squad_number",
-				label: "Drug Box / Squad (optional)",
-				type: "text",
-				placeholder: "Enter a squad number, or leave blank for all",
-			},
-			{
-				key: "item_status",
-				label: "Checklist Item Status",
-				type: "select",
-				options: [
-					{ value: "all", label: "All Item Statuses" }, { value: "problem", label: "Expired / Missing Only" }, { value: "checked", label: "Present" },
-					{ value: "expired", label: "Expired" }, { value: "missing", label: "Missing" },
-					{ value: "not_applicable", label: "N/A" }, { value: "deficiency", label: "Deficiency" },
 				],
 			},
 			{
