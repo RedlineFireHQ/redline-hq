@@ -1753,7 +1753,7 @@ async function runEmsReport(
 	toExclusiveIso: string,
 ): Promise<ReportRunResponse> {
 	const reportType = normalizeText(request.filters.report_type).toLowerCase() || "supplies";
-	if (["pediatric-bag-complete", "drug-box-complete", "drug-box-narcotics", "drug-box-rsi"].includes(reportType)) {
+	if (["pediatric-bag-complete", "pediatric-bag-expired", "drug-box-complete", "drug-box-expired", "drug-box-narcotics", "drug-box-rsi"].includes(reportType)) {
 		return runInspectionsReport(request, context, source, fromIso, toExclusiveIso);
 	}
 	const searchTerm = normalizeText(request.searchTerm).toLowerCase();
