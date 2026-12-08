@@ -104,7 +104,7 @@ function resolveInitialFilterState(source: ReportSourceConfig | null) {
 			initial[filter.key] = "all-inspections";
 			continue;
 		}
-		if (source.key === "inspections" && (filter.key === "bag_label" || filter.key === "squad_number" || filter.key === "item_status")) {
+		if ((source.key === "inspections" || source.key === "ems") && (filter.key === "bag_label" || filter.key === "squad_number" || filter.key === "item_status")) {
 			initial[filter.key] = "all";
 			continue;
 		}
@@ -145,6 +145,12 @@ function getVisibleEmsFilters(source: ReportSourceConfig | null, reportType: str
 		relevantKeys.add("supply_id");
 		relevantKeys.add("supply_status");
 		relevantKeys.add("supply_stock_level");
+	} else if (selectedType.startsWith("pediatric-bag-")) {
+		relevantKeys.add("bag_label");
+		relevantKeys.add("item_status");
+	} else if (selectedType.startsWith("drug-box-")) {
+		relevantKeys.add("squad_number");
+		relevantKeys.add("item_status");
 	}
 
 	return source.filters.filter((filter) => relevantKeys.has(filter.key));
@@ -716,11 +722,11 @@ export default function ReportsWorkspace({
 						};
 					}
 
-					if (source.key === "inspections" && filter.key === "bag_label") {
+					if ((source.key === "inspections" || source.key === "ems") && filter.key === "bag_label") {
 						return { ...filter, type: "select" as const, label: "Pediatric Bag", options: pediatricBagOptions };
 					}
 
-					if (source.key === "inspections" && filter.key === "squad_number") {
+					if ((source.key === "inspections" || source.key === "ems") && filter.key === "squad_number") {
 						return { ...filter, type: "select" as const, label: "Drug Box / Squad", options: drugBoxOptions };
 					}
 
@@ -780,18 +786,6 @@ export default function ReportsWorkspace({
 								{ value: "all", label: "All Supply Statuses" },
 								{ value: "active", label: "Active" },
 								{ value: "inactive", label: "Inactive" },
-							],
-						};
-					}
-
-					if (source.key === "ems" && filter.key === "report_type") {
-						return {
-							...filter,
-							options: [
-								{ value: "certification-status", label: "EMS Certification Status" },
-								{ value: "training", label: "EMS Training" },
-								{ value: "equipment", label: "EMS Equipment" },
-								{ value: "supplies", label: "EMS Supplies" },
 							],
 						};
 					}
