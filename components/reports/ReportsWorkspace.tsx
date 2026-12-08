@@ -145,7 +145,10 @@ function getVisibleEmsFilters(source: ReportSourceConfig | null, reportType: str
 		relevantKeys.add("supply_id");
 		relevantKeys.add("supply_status");
 		relevantKeys.add("supply_stock_level");
-	} else if (selectedType === "pediatric-bag-complete") {
+	} else if (selectedType === "supply-expiration") {
+		relevantKeys.add("supply_id");
+		relevantKeys.add("expiration_window");
+	} else if (selectedType.startsWith("pediatric-bag-")) {
 		relevantKeys.add("bag_label");
 		relevantKeys.add("item_status");
 	} else if (selectedType.startsWith("drug-box-")) {
@@ -798,8 +801,11 @@ export default function ReportsWorkspace({
 								{ value: "training", label: "EMS Training" },
 								{ value: "equipment", label: "EMS Equipment" },
 								{ value: "supplies", label: "EMS Supplies" },
+								{ value: "supply-expiration", label: "EMS Supply Expiration" },
 								{ value: "pediatric-bag-complete", label: "Pediatric Bag — Complete Inspection Detail" },
+								{ value: "pediatric-bag-expired", label: "Pediatric Bag — Expired Items Only" },
 								{ value: "drug-box-complete", label: "Drug Box — Complete Inspection Detail" },
+								{ value: "drug-box-expired", label: "Drug Box — Expired Items Only" },
 								{ value: "drug-box-narcotics", label: "Drug Box — Narcotics" },
 								{ value: "drug-box-rsi", label: "Drug Box — RSI" },
 							],

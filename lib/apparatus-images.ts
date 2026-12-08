@@ -35,11 +35,32 @@ const RED_OAK_IMAGES: Record<string, string> = {
   "station generator": "/apparatus/redoak/station-generator.jpg",
 };
 
+
+const MAPLE_RIDGE_IMAGES: Record<string, string> = {
+  "114": "/apparatus/mapleridge/114.jpg",
+  "115": "/apparatus/mapleridge/115.jpg",
+  "116": "/apparatus/mapleridge/116.jpg",
+  "117": "/apparatus/mapleridge/117.jpg",
+  "120": "/apparatus/mapleridge/120.jpg",
+  "121": "/apparatus/mapleridge/121.jpg",
+  "130": "/apparatus/mapleridge/130.jpg",
+  "131": "/apparatus/mapleridge/131.jpg",
+  "135": "/apparatus/mapleridge/135.jpg",
+  "140": "/apparatus/mapleridge/140.jpg",
+  "141": "/apparatus/mapleridge/141.jpg",
+  "142": "/apparatus/mapleridge/142.jpg",
+  "145": "/apparatus/mapleridge/145.jpg",
+  "rofd ranger": "/apparatus/mapleridge/ROFD-Ranger.jpg",
+  "special operations trailer": "/apparatus/mapleridge/Special-Operations-Trailer.jpg",
+  "station generator": "/apparatus/mapleridge/Station-Generator.jpg",
+};
+
 const DEPARTMENT_IMAGES = new Map<string, Record<string, string>>([
   ["339028ba-a3d9-4f16-9ee4-80be662fb9ee", ELLIOTT_IMAGES],
   ["4d811b72-1857-4cf4-93b5-9cbbd889153f", ELLIOTT_IMAGES],
   ["44a25960-7d46-45c4-94e9-115833072da8", CEDAR_BLUFF_IMAGES],
   ["82f50d14-216a-4dd1-80f4-58459dc97b97", RED_OAK_IMAGES],
+  ["fb1a9816-e1c3-493c-8965-562a0349e35f", MAPLE_RIDGE_IMAGES],
 ]);
 
 type ApparatusImageSource = {

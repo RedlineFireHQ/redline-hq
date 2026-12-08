@@ -1753,7 +1753,7 @@ async function runEmsReport(
 	toExclusiveIso: string,
 ): Promise<ReportRunResponse> {
 	const reportType = normalizeText(request.filters.report_type).toLowerCase() || "supplies";
-	if (["pediatric-bag-complete", "drug-box-complete", "drug-box-narcotics", "drug-box-rsi"].includes(reportType)) {
+	if (["pediatric-bag-complete", "pediatric-bag-expired", "drug-box-complete", "drug-box-expired", "drug-box-narcotics", "drug-box-rsi"].includes(reportType)) {
 		return runInspectionsReport(request, context, source, fromIso, toExclusiveIso);
 	}
 	const searchTerm = normalizeText(request.searchTerm).toLowerCase();
@@ -1777,6 +1777,99 @@ async function runEmsReport(
 	const includeSupplies = reportType === "supplies";
 	const includeTraining = reportType === "training";
 	const includeCertifications = reportType === "personnel-certifications";
+	if (reportType === "supply-expiration") {
+		const [departmentQuery, batchesQuery] = await Promise.all([
+			context.supabase.from("departments").select("ems_expiration_tracking_enabled").eq("id", context.departmentId).maybeSingle(),
+			context.supabase
+				.from("ems_supply_batches")
+				.select("id, supply_item_id, lot_number, quantity_received, quantity_remaining, expiration_date, received_at, storage_location, notes, supply:ems_supply_items!inner(id, item_name, item_category, unit_of_measure, custom_unit_of_measure, location, status)")
+				.eq("department_id", context.departmentId)
+				.gt("quantity_remaining", 0)
+				.order("expiration_date", { ascending: true, nullsFirst: false }),
+		]);
+		if (departmentQuery.error || batchesQuery.error) {
+			return buildError("QUERY_ERROR", departmentQuery.error?.message || batchesQuery.error?.message || "Unable to load EMS supply expiration batches.");
+		}
+		if (departmentQuery.data?.ems_expiration_tracking_enabled !== true) {
+			return buildError("QUERY_ERROR", "EMS supply expiration tracking is turned off for this department. Enable it in EMS Supplies to run this report.");
+		}
+
+		const today = new Date().toISOString().slice(0, 10);
+		const todayTimestamp = Date.parse(`${today}T00:00:00Z`);
+		const supplyFilter = normalizeText(request.filters.supply_id);
+		const expirationRows = ((batchesQuery.data ?? []) as Array<Record<string, unknown>>).flatMap((batch) => {
+			const relation = batch.supply;
+			const supply = (Array.isArray(relation) ? relation[0] : relation) as Record<string, unknown> | null | undefined;
+			if (!supply) return [];
+			const supplyId = normalizeText(batch.supply_item_id);
+			if (supplyFilter && supplyFilter !== "all" && supplyId !== supplyFilter) return [];
+			const expirationDate = normalizeText(batch.expiration_date);
+			const daysUntil = expirationDate
+				? Math.floor((Date.parse(`${expirationDate}T00:00:00Z`) - todayTimestamp) / 86400000)
+				: null;
+			if (expirationWindowFilter === "expired" && !(daysUntil !== null && daysUntil < 0)) return [];
+			if (expirationWindowFilter === "next-30" && !(daysUntil !== null && daysUntil >= 0 && daysUntil <= 30)) return [];
+			if (expirationWindowFilter === "next-60" && !(daysUntil !== null && daysUntil >= 0 && daysUntil <= 60)) return [];
+			if (expirationWindowFilter === "next-90" && !(daysUntil !== null && daysUntil >= 0 && daysUntil <= 90)) return [];
+			if (expirationWindowFilter === "no-expiration" && expirationDate) return [];
+			const itemName = normalizeText(supply.item_name) || "Unknown EMS Supply";
+			const quantityRemaining = Number(batch.quantity_remaining ?? 0);
+			const status = daysUntil === null ? "No Expiration Date" : daysUntil < 0 ? "Expired" : daysUntil <= 30 ? "Expiring Within 30 Days" : "Current";
+			const searchable = [itemName, supply.item_category, batch.lot_number, batch.storage_location, supply.location, status, expirationDate].map(normalizeText).join(" ").toLowerCase();
+			if (searchTerm && !searchable.includes(searchTerm)) return [];
+			return [{
+				supply_item: itemName,
+				category: normalizeText(supply.item_category) || "-",
+				lot_number: normalizeText(batch.lot_number) || "-",
+				quantity_received: formatQuantity(Number(batch.quantity_received ?? 0)),
+				quantity_remaining: formatQuantity(quantityRemaining),
+				unit: normalizeText(supply.custom_unit_of_measure) || normalizeText(supply.unit_of_measure) || "-",
+				received_date: formatDateOnlyLabel(normalizeText(batch.received_at).slice(0, 10)),
+				expiration_date: expirationDate ? formatDateOnlyLabel(expirationDate) : "No Expiration",
+				days_until_expiration: daysUntil === null ? "-" : String(daysUntil),
+				location: normalizeText(batch.storage_location) || normalizeText(supply.location) || "-",
+				status,
+				sortDate: expirationDate || "9999-12-31",
+			}];
+		}).sort((left, right) => left.sortDate.localeCompare(right.sortDate));
+
+		const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+		const page = Math.max(1, Number(request.page) || 1);
+		const expiredCount = expirationRows.filter((row) => row.status === "Expired").length;
+		const expiringCount = expirationRows.filter((row) => row.status === "Expiring Within 30 Days").length;
+		return {
+			ok: true,
+			comingSoon: false,
+			source: { key: source.key, name: "EMS Supply Expiration Report", description: "Batch-level expiration dates, lot numbers, and remaining quantities." },
+			departmentName: context.departmentName,
+			generatedAt: new Date().toISOString(),
+			period: { from: request.dateRange.from, to: request.dateRange.to, label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to), basisLabel: "Supply Batch Expiration" },
+			filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm),
+			summary: [
+				{ label: "Supply Batches", value: String(expirationRows.length) },
+				{ label: "Expired", value: String(expiredCount) },
+				{ label: "Expiring Within 30 Days", value: String(expiringCount) },
+			],
+			columns: [
+				{ key: "supply_item", label: "Supply Item" },
+				{ key: "category", label: "Category" },
+				{ key: "lot_number", label: "Lot #" },
+				{ key: "quantity_received", label: "Qty Received" },
+				{ key: "quantity_remaining", label: "Qty Remaining" },
+				{ key: "unit", label: "Unit" },
+				{ key: "received_date", label: "Received" },
+				{ key: "expiration_date", label: "Expiration Date" },
+				{ key: "days_until_expiration", label: "Days Until Expiration" },
+				{ key: "location", label: "Location" },
+				{ key: "status", label: "Status" },
+			],
+			rows: expirationRows.slice((page - 1) * pageSize, page * pageSize).map(({ sortDate, ...row }) => row),
+			totalRows: expirationRows.length,
+			page,
+			pageSize,
+		};
+	}
+
 	const reportScope = reportScopeFilter === "iowa" || reportScopeFilter === "nremt"
 		? reportScopeFilter
 		: "iowa-and-nremt";
