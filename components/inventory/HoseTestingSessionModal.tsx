@@ -8,6 +8,7 @@ export type HoseTestingSessionValues = {
 	testingDate: string;
 	tester: string;
 	hoseStatuses: Record<string, HoseTestingStatus>;
+	attachments?: File[];
 };
 
 type HoseTestingItem = {
@@ -55,6 +56,7 @@ export default function HoseTestingSessionModal({
 	const [mode, setMode] = useState<"session" | "quick">("session");
 	const [quickInput, setQuickInput] = useState("");
 	const [quickSelectedHoseId, setQuickSelectedHoseId] = useState("");
+	const [attachments, setAttachments] = useState<File[]>([]);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -82,6 +84,7 @@ export default function HoseTestingSessionModal({
 		setMode("session");
 		setQuickInput("");
 		setQuickSelectedHoseId("");
+		setAttachments([]);
 	}, [isOpen, resumeValues]);
 
 	const selectedCount = useMemo(
@@ -594,6 +597,14 @@ export default function HoseTestingSessionModal({
 						/>
 					</label>
 				</div>
+
+						<div className="mt-4 rounded-lg border border-emerald-500/30 bg-[#1b1b1b] p-4">
+							<h4 className="text-sm font-bold text-white">Outside Tester Documents</h4>
+							<p className="mt-1 text-xs text-neutral-400">Attach the hose testing report or certificate now. Files are saved with this session.</p>
+							<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" className="mt-3 block w-full text-sm text-neutral-300" onChange={(event) => { const picked = Array.from(event.target.files ?? []); setAttachments((current) => [...current, ...picked].slice(0,10)); event.currentTarget.value = ""; }} />
+							{attachments.length ? <ul className="mt-2 space-y-1 text-xs text-emerald-200">{attachments.map((file,index) => <li key={index}>{file.name} ({(file.size/1024/1024).toFixed(2)} MB)</li>)}</ul> : <p className="mt-2 text-xs text-neutral-500">No files selected yet.</p>}
+							{attachments.length ? <button type="button" className="mt-2 text-xs text-red-300 underline" onClick={() => setAttachments([])}>Clear selected files</button> : null}
+						</div>
 
 						<div className="mt-4 rounded-lg border border-white/10 bg-[#1b1b1b] p-4">
 					<div className="flex items-center justify-between gap-3">
