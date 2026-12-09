@@ -820,11 +820,6 @@ export default function ScbaPackWorkspace({
 			}
 
 			const tester = testerResolution.tester;
-			if (values.testerType === "external" && !normalizeOptionalText(values.externalTesterCompany)) {
-				setSessionFlowTestErrorMessage("Testing company is required for an external tester.");
-				return;
-			}
-
 			if (!testDate || !tester || !result) {
 				setFlowTestErrorMessage("Test Date, Tester, and Result are required.");
 				return;
@@ -913,6 +908,10 @@ export default function ScbaPackWorkspace({
 			}
 
 			const tester = testerResolution.tester;
+			if (values.testerType === "external" && !normalizeOptionalText(values.externalTesterCompany)) {
+				setSessionFlowTestErrorMessage("Testing company is required for an external tester.");
+				return;
+			}
 			const selectedRows = derivedRows.filter((row) => {
 				const result = values.packResults[row.id] ?? "";
 				return result === "Pass" || result === "Fail";
