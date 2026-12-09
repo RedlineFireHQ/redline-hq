@@ -616,22 +616,25 @@ export default function HoseTestingSessionModal({
 					</label>
 
 					<label className="grid gap-1.5 md:col-span-2">
-						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">External Tester *</span>
-						<input
-							type="text"
-							value={tester}
-							onChange={(event) => setTester(event.target.value)}
-							placeholder="Tester name"
-							className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white placeholder:text-neutral-500 focus:border-red-500/50 focus:outline-none"
-						/>
+						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Tested By *</span>
+						<select value={testerType} onChange={(event) => { setTesterType(event.target.value as "member" | "external"); setMemberId(""); setTester(""); setCompany(""); }} className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white">
+							<option value="member">Department Member</option><option value="external">External Tester</option>
+						</select>
 					</label>
 				</div>
-
-
-						<label className="mt-3 grid gap-1.5">
-							<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Testing Company *</span>
-							<input type="text" value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Testing company" className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white focus:border-red-500/50 focus:outline-none" />
-						</label>
+				{testerType === "member" ? (
+					<label className="mt-3 grid gap-1.5">
+						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Department Member *</span>
+						<select value={memberId} onChange={(event) => setMemberId(event.target.value)} className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white">
+							<option value="">Select department member</option>{testerOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+						</select>
+					</label>
+				) : (
+					<div className="mt-3 grid gap-3 md:grid-cols-2">
+						<label className="grid gap-1.5"><span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">External Tester Name *</span><input type="text" value={tester} onChange={(event) => setTester(event.target.value)} placeholder="Tester name" className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white" /></label>
+						<label className="grid gap-1.5"><span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Testing Company *</span><input type="text" value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Testing company" className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white" /></label>
+					</div>
+				)}
 						<label className="mt-3 grid gap-1.5">
 							<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Session Notes</span>
 							<textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional notes for this testing session" className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white focus:border-red-500/50 focus:outline-none" />
