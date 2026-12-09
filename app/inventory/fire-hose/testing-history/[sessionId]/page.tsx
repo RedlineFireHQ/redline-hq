@@ -263,7 +263,7 @@ export default async function FireHoseTestingHistorySessionPage({
 				</div>
 
 				<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
-					<div className="grid gap-3 md:grid-cols-4">
+					<div className="grid gap-3 md:grid-cols-5">
 						<div className="rounded-xl border border-white/10 bg-[#1b1b1b] px-4 py-3">
 							<p className="text-xs uppercase tracking-[0.16em] text-neutral-500">Testing Date</p>
 							<p className="mt-2 text-sm font-semibold text-white">{formatDate(session.test_date)}</p>
@@ -271,6 +271,10 @@ export default async function FireHoseTestingHistorySessionPage({
 						<div className="rounded-xl border border-white/10 bg-[#1b1b1b] px-4 py-3">
 							<p className="text-xs uppercase tracking-[0.16em] text-neutral-500">Tester</p>
 							<p className="mt-2 text-sm font-semibold text-white">{session.tester ?? "-"}</p>
+						</div>
+						<div className="rounded-xl border border-white/10 bg-[#1b1b1b] px-4 py-3">
+							<p className="text-xs uppercase tracking-[0.16em] text-neutral-500">Testing Company</p>
+							<p className="mt-2 text-sm font-semibold text-white">{session.company_name ?? "-"}</p>
 						</div>
 						<div className="rounded-xl border border-white/10 bg-[#1b1b1b] px-4 py-3">
 							<p className="text-xs uppercase tracking-[0.16em] text-neutral-500">Passed</p>
@@ -281,6 +285,7 @@ export default async function FireHoseTestingHistorySessionPage({
 							<p className="mt-2 text-sm font-semibold text-red-200">{failedCount}</p>
 						</div>
 					</div>
+					{session.notes ? <p className="mt-4 border-t border-white/10 pt-3 text-sm text-neutral-300"><span className="font-semibold text-neutral-200">Session Notes: </span>{session.notes}</p> : null}
 				</section>
 
 				<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
