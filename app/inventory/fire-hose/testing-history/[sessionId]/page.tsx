@@ -8,6 +8,8 @@ type TestingSession = {
 	id: string;
 	test_date: string | null;
 	tester: string | null;
+	company_name: string | null;
+	notes: string | null;
 	created_at: string | null;
 };
 
@@ -132,7 +134,7 @@ export default async function FireHoseTestingHistorySessionPage({
 
 	const { data: sessionData, error: sessionError } = await supabase
 		.from("fire_hose_testing_sessions")
-		.select("id, test_date, tester, created_at")
+		.select("id, test_date, tester, company_name, notes, created_at")
 		.eq("id", sessionId)
 		.eq("department_id", departmentId)
 		.maybeSingle();
@@ -233,8 +235,9 @@ export default async function FireHoseTestingHistorySessionPage({
 						<p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-red-500">Fire Hose</p>
 						<h1 className="mt-2 text-[2.25rem] font-[700] leading-none tracking-[-0.06em] text-white">Testing Session</h1>
 						<p className="mt-3 max-w-2xl text-lg text-neutral-400">
-							{formatDate(session.test_date)} • {session.tester ?? "-"}
+							{formatDate(session.test_date)} • {session.tester ?? "-"}{session.company_name ? " • " + session.company_name : ""}
 						</p>
+						{session.notes ? <p className="mt-2 max-w-3xl text-sm text-neutral-300">{session.notes}</p> : null}
 					</div>
 
 					<div className="flex flex-wrap items-center gap-2">
@@ -279,8 +282,6 @@ export default async function FireHoseTestingHistorySessionPage({
 						</div>
 					</div>
 				</section>
-
-				<TestingSessionAttachments kind="fire-hose" sessionId={session.id} />
 
 				<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
 					<div className="overflow-x-auto">
@@ -352,6 +353,8 @@ export default async function FireHoseTestingHistorySessionPage({
 						</table>
 					</div>
 				</section>
+
+				<TestingSessionAttachments kind="fire-hose" sessionId={session.id} />
 			</div>
 		
 	);
