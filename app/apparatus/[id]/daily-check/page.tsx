@@ -10,6 +10,7 @@ import {
 } from "@/lib/apparatus/checklist";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import ApparatusCheckExitGuard from "@/components/apparatus/ApparatusCheckExitGuard";
 
 interface DailyCheckPageProps {
   params: Promise<{
@@ -691,6 +692,7 @@ export default async function DailyCheckPage({
       environmentBackgroundUrl="/branding/images/apparatuspageimage.png"
       environmentBackgroundPosition="left center"
     >
+      {activeCheckSessionId ? <ApparatusCheckExitGuard sessionId={activeCheckSessionId} /> : null}
       <div className="mx-auto max-w-3xl space-y-8">
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.3em] text-red-500">

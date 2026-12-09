@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import PageLayout from "@/components/layout/PageLayout";
 import ApparatusChecklistWorkspace from "@/components/apparatus/ApparatusChecklistWorkspace";
+import ApparatusCheckExitGuard from "@/components/apparatus/ApparatusCheckExitGuard";
 import { getApparatusById } from "@/lib/database";
 import { getCurrentMember } from "@/lib/current-member";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -57,6 +58,23 @@ export default async function ApparatusChecklistPage({
       : `/apparatus/${id}/daily-check`;
   const returnUrl = new URL(safeReturnTo, "https://redline.invalid");
   const checkSessionId = returnUrl.searchParams.get("checkSessionId");
+  const { data: activeSession } = checkSessionId
+    ? await supabase
+        .from("apparatus_check_sessions")
+        .select("id")
+        .eq("id", checkSessionId)
+        .eq("apparatus_id", id)
+        .eq("department_id", currentMember.departmentId)
+        .eq("member_id", currentMember.id)
+        .eq("state", "in_progress")
+        .is("completed_at", null)
+        .is("abandoned_at", null)
+        .maybeSingle()
+    : { data: null };
+
+  if (!activeSession?.id) {
+    redirect(safeReturnTo);
+  }
 
   const [{ data: settingRow }, { data: checklistItemRows }, { data: checklistProgressRows }] = await Promise.all([
     supabase
@@ -105,6 +123,7 @@ export default async function ApparatusChecklistPage({
 
   return (
     <PageLayout>
+      <ApparatusCheckExitGuard sessionId={activeSession.id} />
       <div className="space-y-6">
         <Link
           href={safeReturnTo}
