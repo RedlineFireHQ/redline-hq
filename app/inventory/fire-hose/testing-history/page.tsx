@@ -1,4 +1,5 @@
 import Link from "next/link";
+import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getCurrentMember } from "@/lib/current-member";
 
@@ -372,6 +373,9 @@ export default async function FireHoseTestingHistoryPage({
 						</table>
 					</div>
 				</section>
+				<div className="space-y-4">
+					{sessions.map((session) => <TestingSessionAttachments key={session.id} kind="fire-hose" sessionId={session.id} />)}
+				</div>
 			</div>
 		
 	);
