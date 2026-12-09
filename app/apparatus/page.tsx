@@ -57,6 +57,43 @@ function statusLabelFromLegacyStatus(value: unknown): ApparatusStatus {
 export default async function ApparatusPage() {
   const supabase = await createSupabaseServerClient();
   const currentMember = await getCurrentMember(supabase);
+
+  // Reaching the Apparatus landing page means the member has exited any
+  // unfinished daily check. Close only this member's active sessions and
+  // remove only the checklist drafts attached to those sessions.
+  if (currentMember?.departmentId) {
+    const { data: unfinishedSessions, error: sessionLookupError } = await supabase
+      .from("apparatus_check_sessions")
+      .select("id")
+      .eq("department_id", currentMember.departmentId)
+      .eq("member_id", currentMember.id)
+      .eq("state", "in_progress")
+      .is("completed_at", null)
+      .is("abandoned_at", null)
+      .is("expired_at", null);
+
+    const unfinishedSessionIds = (unfinishedSessions ?? [])
+      .map((session) => session.id)
+      .filter((sessionId): sessionId is string => typeof sessionId === "string");
+
+    if (!sessionLookupError && unfinishedSessionIds.length > 0) {
+      const { error: progressDeleteError } = await supabase
+        .from("apparatus_inspection_checklist_progress")
+        .delete()
+        .in("session_id", unfinishedSessionIds);
+
+      if (!progressDeleteError) {
+        await supabase
+          .from("apparatus_check_sessions")
+          .update({ state: "abandoned", abandoned_at: new Date().toISOString() })
+          .in("id", unfinishedSessionIds)
+          .eq("department_id", currentMember.departmentId)
+          .eq("member_id", currentMember.id)
+          .eq("state", "in_progress")
+          .is("completed_at", null);
+      }
+    }
+  }
   const canAddApparatus = currentMember?.departmentId
     ? await canManageApparatus(supabase, currentMember.departmentId, currentMember.role)
     : false;
