@@ -13,6 +13,7 @@ import ScbaPackFlowTestModal, {
 	ScbaPackFlowTestTesterOption,
 	ScbaPackFlowTestValues,
 } from "@/components/inventory/ScbaPackFlowTestModal";
+import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
 import ScbaPackSessionFlowTestModal, {
 	ScbaPackSessionFlowTestValues,
 } from "@/components/inventory/ScbaPackSessionFlowTestModal";
@@ -276,6 +277,7 @@ export default function ScbaPackWorkspace({
 	const [isModalOpen, setIsModalOpen] = useState(false);
 	const [isFlowTestModalOpen, setIsFlowTestModalOpen] = useState(false);
 	const [isSessionFlowTestModalOpen, setIsSessionFlowTestModalOpen] = useState(false);
+	const [recentFlowTestSessionId, setRecentFlowTestSessionId] = useState<string | null>(null);
 	const [editPackId, setEditPackId] = useState<string | null>(null);
 	const [qrPack, setQrPack] = useState<ScbaPackRecord | null>(null);
 	const [toastMessage, setToastMessage] = useState<string | null>(initialError);
@@ -961,6 +963,7 @@ export default function ScbaPackWorkspace({
 			setIsSavingSessionFlowTest(false);
 			await refreshPacks();
 			closeSessionFlowTestModal();
+			setRecentFlowTestSessionId(sessionInsert.data.id);
 			setToastMessage(`Session flow test saved for ${processedCount} pack${processedCount === 1 ? "" : "s"}.`);
 		})();
 	};
@@ -981,6 +984,8 @@ export default function ScbaPackWorkspace({
 					</div>
 				</div>
 			) : null}
+
+			{recentFlowTestSessionId ? <TestingSessionAttachments kind="scba-pack-flow" sessionId={recentFlowTestSessionId} /> : null}
 
 			<section className="rounded-2xl border border-red-900 bg-[#242424] p-5">
 				<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
