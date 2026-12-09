@@ -10,6 +10,7 @@ import {
 } from "@/lib/apparatus/checklist";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import ApparatusCheckExitGuard from "@/components/apparatus/ApparatusCheckExitGuard";
 
 interface DailyCheckPageProps {
   params: Promise<{
