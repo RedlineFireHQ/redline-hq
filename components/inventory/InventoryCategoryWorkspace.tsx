@@ -8,6 +8,7 @@ import HoseTestingSessionModal, {
 	HoseTestingSessionValues,
 } from "@/components/inventory/HoseTestingSessionModal";
 import { supabase } from "@/lib/supabase";
+import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
 
 const HOSE_TESTING_RESUME_STORAGE_KEY = "fire-hose-testing-resume";
 
@@ -140,6 +141,7 @@ export default function InventoryCategoryWorkspace({
 	);
 	const [toastMessage, setToastMessage] = useState<string | null>(initialError);
 	const [toastVisible, setToastVisible] = useState(Boolean(initialError));
+	const [recentFireHoseSessionId, setRecentFireHoseSessionId] = useState<string | null>(null);
 
 	useEffect(() => {
 		console.log("[fire-hose][trace] InventoryCategoryWorkspace rows prop", rows);
@@ -1116,6 +1118,7 @@ export default function InventoryCategoryWorkspace({
 					setIsTestingModalOpen(false);
 				}
 				setToastMessage(`Successfully tested ${targetRows.length} hoses.`);
+				setRecentFireHoseSessionId(sessionInsertData.id);
 				return true;
 			} catch (err) {
 				console.error("START HOSE TEST ERROR", err);
@@ -1647,6 +1650,8 @@ export default function InventoryCategoryWorkspace({
 				</div>
 				)}
 			</section>
+
+			{recentFireHoseSessionId ? <TestingSessionAttachments kind="fire-hose" sessionId={recentFireHoseSessionId} /> : null}
 
 			<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
 				<div className={title === "Fire Hose" ? "max-h-[700px] overflow-auto" : "overflow-x-auto"}>
