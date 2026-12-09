@@ -7,8 +7,9 @@ export type HoseTestingStatus = "untested" | "passed" | "failed";
 export type HoseTestingSessionValues = {
 	testingDate: string;
 	tester: string;
+	company: string;
+	notes: string;
 	hoseStatuses: Record<string, HoseTestingStatus>;
-	attachments?: File[];
 };
 
 type HoseTestingItem = {
@@ -49,6 +50,8 @@ export default function HoseTestingSessionModal({
 }: HoseTestingSessionModalProps) {
 	const [testingDate, setTestingDate] = useState(todayIsoDate());
 	const [tester, setTester] = useState("");
+	const [company, setCompany] = useState("");
+	const [notes, setNotes] = useState("");
 	const [hoseStatuses, setHoseStatuses] = useState<Record<string, HoseTestingStatus>>({});
 	const [sessionStep, setSessionStep] = useState<"testing" | "summary">("testing");
 	const [isFinishing, setIsFinishing] = useState(false);
@@ -56,7 +59,6 @@ export default function HoseTestingSessionModal({
 	const [mode, setMode] = useState<"session" | "quick">("session");
 	const [quickInput, setQuickInput] = useState("");
 	const [quickSelectedHoseId, setQuickSelectedHoseId] = useState("");
-	const [attachments, setAttachments] = useState<File[]>([]);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -66,6 +68,8 @@ export default function HoseTestingSessionModal({
 		if (resumeValues) {
 			setTestingDate(resumeValues.testingDate || todayIsoDate());
 			setTester(resumeValues.tester || defaultTester);
+			setCompany(resumeValues.company || "");
+			setNotes(resumeValues.notes || "");
 			setHoseStatuses(
 				Object.fromEntries(
 					hoses.map((hose) => [hose.id, resumeValues.hoseStatuses[hose.id] ?? "untested"]),
@@ -75,6 +79,8 @@ export default function HoseTestingSessionModal({
 		} else {
 			setTestingDate(todayIsoDate());
 			setTester(defaultTester);
+			setCompany("");
+			setNotes("");
 			setHoseStatuses(Object.fromEntries(hoses.map((hose) => [hose.id, "untested"])));
 			setSessionStep("testing");
 		}
@@ -84,7 +90,6 @@ export default function HoseTestingSessionModal({
 		setMode("session");
 		setQuickInput("");
 		setQuickSelectedHoseId("");
-		setAttachments([]);
 	}, [isOpen, resumeValues]);
 
 	const selectedCount = useMemo(
@@ -337,8 +342,9 @@ export default function HoseTestingSessionModal({
 			const saved = await onSave({
 				testingDate,
 				tester,
+				company,
+				notes,
 				hoseStatuses,
-				attachments,
 			});
 			setIsFinishing(false);
 
@@ -372,8 +378,9 @@ export default function HoseTestingSessionModal({
 				{
 				testingDate,
 				tester,
+				company,
+				notes,
 				hoseStatuses,
-				attachments,
 				},
 			);
 			setIsCreatingDeficiencies(false);
@@ -600,13 +607,15 @@ export default function HoseTestingSessionModal({
 					</label>
 				</div>
 
-						<div className="mt-4 rounded-lg border border-emerald-500/30 bg-[#1b1b1b] p-4">
-							<h4 className="text-sm font-bold text-white">Outside Tester Documents</h4>
-							<p className="mt-1 text-xs text-neutral-400">Attach the hose testing report or certificate now. Files are saved with this session.</p>
-							<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" className="mt-3 block w-full text-sm text-neutral-300" onChange={(event) => { const picked = Array.from(event.target.files ?? []); setAttachments((current) => [...current, ...picked].slice(0,10)); event.currentTarget.value = ""; }} />
-							{attachments.length ? <ul className="mt-2 space-y-1 text-xs text-emerald-200">{attachments.map((file,index) => <li key={index}>{file.name} ({(file.size/1024/1024).toFixed(2)} MB)</li>)}</ul> : <p className="mt-2 text-xs text-neutral-500">No files selected yet.</p>}
-							{attachments.length ? <button type="button" className="mt-2 text-xs text-red-300 underline" onClick={() => setAttachments([])}>Clear selected files</button> : null}
-						</div>
+
+						<label className="mt-3 grid gap-1.5">
+							<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Testing Company *</span>
+							<input type="text" value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Testing company" className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white focus:border-red-500/50 focus:outline-none" />
+						</label>
+						<label className="mt-3 grid gap-1.5">
+							<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Session Notes</span>
+							<textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional notes for this testing session" className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white focus:border-red-500/50 focus:outline-none" />
+						</label>
 
 						<div className="mt-4 rounded-lg border border-white/10 bg-[#1b1b1b] p-4">
 					<div className="flex items-center justify-between gap-3">
