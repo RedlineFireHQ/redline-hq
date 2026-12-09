@@ -1,5 +1,6 @@
 import PageLayout from "@/components/layout/PageLayout";
 import InspectionHelpersPanel from "@/components/apparatus/InspectionHelpersPanel";
+import DiscardApparatusCheckButton from "@/components/apparatus/DiscardApparatusCheckButton";
 import { getApparatusById } from "@/lib/database";
 import { getCurrentMember } from "@/lib/current-member";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -707,6 +708,7 @@ export default async function DailyCheckPage({
           <p className="mt-3 text-neutral-400">
             Record the operational result of an inspection already completed.
           </p>
+          {activeCheckSessionId ? <div className="mt-4"><DiscardApparatusCheckButton sessionId={activeCheckSessionId} /></div> : null}
         </div>
 
         <div className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-5">
