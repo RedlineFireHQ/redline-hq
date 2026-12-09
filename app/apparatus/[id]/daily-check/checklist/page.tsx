@@ -26,6 +26,7 @@ interface ApparatusChecklistPageProps {
   }>;
   searchParams: Promise<{
     returnTo?: string;
+    checkSessionId?: string;
   }>;
 }
 
@@ -34,7 +35,7 @@ export default async function ApparatusChecklistPage({
   searchParams,
 }: ApparatusChecklistPageProps) {
   const { id } = await params;
-  const { returnTo } = await searchParams;
+  const { returnTo, checkSessionId } = await searchParams;
 
   const supabase = await createSupabaseServerClient();
   const currentMember = await getCurrentMember(supabase);
@@ -52,6 +53,25 @@ export default async function ApparatusChecklistPage({
     typeof returnTo === "string" && returnTo.startsWith("/")
       ? returnTo
       : `/apparatus/${id}/daily-check`;
+
+  const sessionId = typeof checkSessionId === "string" ? checkSessionId.trim() : "";
+  const { data: activeSession } = sessionId
+    ? await supabase
+        .from("apparatus_check_sessions")
+        .select("id")
+        .eq("id", sessionId)
+        .eq("apparatus_id", id)
+        .eq("department_id", currentMember.departmentId)
+        .eq("member_id", currentMember.id)
+        .eq("state", "in_progress")
+        .is("completed_at", null)
+        .is("abandoned_at", null)
+        .maybeSingle()
+    : { data: null };
+
+  if (!activeSession?.id) {
+    redirect(safeReturnTo);
+  }
 
   const [{ data: settingRow }, { data: checklistItemRows }, { data: checklistProgressRows }] = await Promise.all([
     supabase
@@ -72,7 +92,8 @@ export default async function ApparatusChecklistPage({
       .select("checklist_item_id, status, note")
       .eq("department_id", currentMember.departmentId)
       .eq("apparatus_id", id)
-      .eq("member_id", currentMember.id),
+      .eq("member_id", currentMember.id)
+      .eq("session_id", activeSession.id),
   ]);
 
   const checklistRequired =
@@ -113,6 +134,7 @@ export default async function ApparatusChecklistPage({
               : "Apparatus"
           }
           currentMemberId={currentMember.id}
+          checkSessionId={activeSession.id}
           checklistRequired={checklistRequired}
           returnTo={safeReturnTo}
           items={items}
