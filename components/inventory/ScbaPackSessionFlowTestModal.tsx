@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ScbaPackFlowTestTesterOption } from "@/components/inventory/ScbaPackFlowTestModal";
+import { useRef } from "react";
 
 export type ScbaPackSessionResult = "Pass" | "Fail" | "";
 
@@ -14,6 +15,7 @@ export interface ScbaPackSessionFlowTestValues {
 	sessionNotes: string;
 	packResults: Record<string, ScbaPackSessionResult>;
 	packNotes: Record<string, string>;
+	attachments: File[];
 }
 
 type ScbaPackSessionRow = {
@@ -78,6 +80,8 @@ export default function ScbaPackSessionFlowTestModal({
 	const [sessionNotes, setSessionNotes] = useState("");
 	const [packResults, setPackResults] = useState<Record<string, ScbaPackSessionResult>>({});
 	const [packNotes, setPackNotes] = useState<Record<string, string>>({});
+	const [attachments, setAttachments] = useState<File[]>([]);
+	const attachmentInputRef = useRef<HTMLInputElement>(null);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -92,6 +96,7 @@ export default function ScbaPackSessionFlowTestModal({
 		setSessionNotes("");
 		setPackResults(Object.fromEntries(packs.map((pack) => [pack.id, ""])));
 		setPackNotes(Object.fromEntries(packs.map((pack) => [pack.id, ""])));
+		setAttachments([]);
 	}, [isOpen, packs]);
 
 	const isExternalTester = selectedTesterType === "external";
@@ -155,6 +160,14 @@ export default function ScbaPackSessionFlowTestModal({
 						{errorMessage}
 					</div>
 				) : null}
+
+				<section className="mt-5 rounded-xl border border-emerald-500/30 bg-[#1b1b1b] p-4">
+					<h4 className="text-sm font-bold text-white">Outside Tester Documents</h4>
+					<p className="mt-1 text-xs text-neutral-400">Attach the airflow test report or certificate now. Files are saved with this session.</p>
+					<input ref={attachmentInputRef} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" className="mt-3 block w-full text-sm text-neutral-300" onChange={(event) => { const picked = Array.from(event.target.files ?? []); setAttachments((current) => [...current, ...picked].slice(0,10)); event.currentTarget.value = ""; }} />
+					{attachments.length ? <ul className="mt-2 space-y-1 text-xs text-emerald-200">{attachments.map((file,index) => <li key={index}>{file.name} ({(file.size/1024/1024).toFixed(2)} MB)</li>)}</ul> : <p className="mt-2 text-xs text-neutral-500">No files selected yet.</p>}
+					{attachments.length ? <button type="button" className="mt-2 text-xs text-red-300 underline" onClick={() => setAttachments([])}>Clear selected files</button> : null}
+				</section>
 
 				<section className="mt-5 rounded-xl border border-white/10 bg-[#1b1b1b] p-4">
 					<div className="grid gap-4 md:grid-cols-2">
@@ -366,6 +379,7 @@ export default function ScbaPackSessionFlowTestModal({
 								sessionNotes,
 								packResults,
 								packNotes,
+								attachments,
 							})
 						}
 						className="rounded-lg border border-emerald-500/40 bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
