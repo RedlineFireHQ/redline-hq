@@ -972,7 +972,8 @@ export default function ScbaPackWorkspace({
 			setIsSavingSessionFlowTest(false);
 			await refreshPacks();
 			closeSessionFlowTestModal();
-			setToastMessage(`Session flow test saved for ${processedCount} pack${processedCount === 1 ? "" : "s"}.`);
+			setToastMessage(`Session flow test saved for ${processedCount} pack${processedCount === 1 ? "" : "s"}. Opening the saved session so you can attach the tester's report.`);
+			router.push(`/inventory/scba-packs/flow-test-history?sessionId=${encodeURIComponent(sessionInsert.data.id)}`);
 		})();
 	};
 
