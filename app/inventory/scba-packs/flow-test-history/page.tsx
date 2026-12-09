@@ -25,6 +25,7 @@ type FlowTestRow = {
 interface ScbaPackFlowTestHistoryPageProps {
 	searchParams: Promise<{
 		packId?: string;
+		sessionId?: string;
 	}>;
 }
 
@@ -75,6 +76,35 @@ export default async function ScbaPackFlowTestHistoryPage({
 	const departmentId = currentMember?.departmentId ?? null;
 	const resolvedSearchParams = await searchParams;
 	const packId = typeof resolvedSearchParams.packId === "string" ? resolvedSearchParams.packId.trim() : "";
+	const sessionId = typeof resolvedSearchParams.sessionId === "string" ? resolvedSearchParams.sessionId.trim() : "";
+
+	if (sessionId) {
+		const { data: session, error: sessionError } = await supabase
+			.from("scba_pack_testing_sessions")
+			.select("id, test_date, tester, tester_name, company_name, notes, session_notes")
+			.eq("department_id", departmentId)
+			.eq("id", sessionId)
+			.maybeSingle();
+		if (sessionError || !session) {
+			return <div className="mx-auto max-w-5xl space-y-4"><h1 className="text-3xl font-bold text-white">SCBA Flow Test Session</h1><p className="text-red-300">{sessionError?.message || "Testing session not found."}</p><Link href="/inventory/scba-packs" className="text-blue-300 underline">Back to SCBA Packs</Link></div>;
+		}
+		const { data: testedRows, error: testedError } = await supabase
+			.from("scba_pack_flow_tests")
+			.select("id, scba_pack_id, test_date, tester, result, notes")
+			.eq("department_id", departmentId)
+			.eq("testing_session_id", sessionId)
+			.order("created_at", { ascending: true });
+		const tests = (testedRows ?? []) as Array<{id:string;scba_pack_id:string;test_date:string|null;tester:string|null;result:string|null;notes:string|null}>;
+		const packIds = Array.from(new Set(tests.map((row) => row.scba_pack_id)));
+		const { data: testedPacks } = packIds.length ? await supabase.from("scba_packs").select("id, pack_number, manufacturer, model, serial_number").eq("department_id", departmentId).in("id", packIds) : { data: [] as ScbaPackRow[] };
+		const packMap = new Map(((testedPacks ?? []) as ScbaPackRow[]).map((row) => [row.id, row]));
+		return <div className="mx-auto max-w-6xl space-y-6">
+			<div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">SCBA Packs</p><h1 className="mt-2 text-3xl font-bold text-white">Flow Test Session</h1><p className="mt-2 text-neutral-300">{formatDate(session.test_date)} · {session.tester_name || session.tester || "Tester"}{session.company_name ? " · " + session.company_name : ""}</p>{(session.notes || session.session_notes) ? <p className="mt-2 text-sm text-neutral-400">{session.notes || session.session_notes}</p> : null}</div><Link href="/inventory/scba-packs" className="rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-sm text-white">Back to SCBA Packs</Link></div>
+			{testedError ? <p className="text-red-300">{testedError.message}</p> : null}
+			<section className="rounded-xl border border-neutral-700 bg-[#2E2E2E] p-4"><div className="mb-3 flex flex-wrap gap-4 text-sm"><span className="text-neutral-300">Packs tested: <strong className="text-white">{tests.length}</strong></span><span className="text-green-200">Passed: {tests.filter((row) => (row.result || "").toLowerCase() === "pass").length}</span><span className="text-red-200">Failed: {tests.filter((row) => (row.result || "").toLowerCase() === "fail").length}</span></div><div className="overflow-x-auto"><table className="min-w-full text-left"><thead><tr>{["Pack","Manufacturer / Model","Result","Notes"].map((label)=><th key={label} className="border-b border-white/10 px-3 py-2 text-xs uppercase text-neutral-400">{label}</th>)}</tr></thead><tbody>{tests.map((row)=><tr key={row.id}><td className="border-b border-white/5 px-3 py-3 text-sm font-semibold text-white">{packMap.get(row.scba_pack_id)?.pack_number || row.scba_pack_id}</td><td className="border-b border-white/5 px-3 py-3 text-sm text-neutral-300">{[packMap.get(row.scba_pack_id)?.manufacturer,packMap.get(row.scba_pack_id)?.model,packMap.get(row.scba_pack_id)?.serial_number].filter(Boolean).join(" · ") || "-"}</td><td className="border-b border-white/5 px-3 py-3 text-sm text-neutral-200">{formatResult(row.result)}</td><td className="border-b border-white/5 px-3 py-3 text-sm text-neutral-300">{row.notes || "-"}</td></tr>)}</tbody></table>{tests.length===0 ? <p className="py-6 text-center text-sm text-neutral-400">No pack results were saved in this session.</p> : null}</div></section>
+			<TestingSessionAttachments kind="scba-pack-flow" sessionId={sessionId} />
+		</div>;
+	}
 
 	if (!departmentId) {
 		return (
