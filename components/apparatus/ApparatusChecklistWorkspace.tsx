@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import DiscardApparatusCheckButton from "@/components/apparatus/DiscardApparatusCheckButton";
 import {
   getChecklistProgress,
   type ApparatusChecklistProgressRow,
@@ -177,7 +176,6 @@ export default function ApparatusChecklistWorkspace({
           >
             Back to Overall Result
           </Link>
-          <DiscardApparatusCheckButton sessionId={checkSessionId} destination="/apparatus" compact />
         </div>
       </div>
 
