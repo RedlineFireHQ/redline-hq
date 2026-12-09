@@ -1029,14 +1029,14 @@ export default function InventoryCategoryWorkspace({
 				}
 
 				const testerLabel = values.tester.trim() || testerName || "Unknown Tester";
-				if (!values.company.trim()) { setToastMessage("Testing company is required."); return false; }
+				if (values.mode === "session" && (!values.tester.trim() || !values.company.trim())) { setToastMessage("External tester and testing company are required."); return false; }
 				const { data: sessionInsertData, error: sessionInsertError } = await supabase
 					.from("fire_hose_testing_sessions")
 					.insert({
 						department_id: departmentId,
 						test_date: values.testingDate,
 						tester: testerLabel,
-						company_name: values.company.trim(),
+						company_name: values.company.trim() || null,
 						notes: values.notes.trim() || null,
 					})
 					.select("id")
