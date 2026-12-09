@@ -14,6 +14,7 @@ import ScbaPackFlowTestModal, {
 	ScbaPackFlowTestValues,
 } from "@/components/inventory/ScbaPackFlowTestModal";
 import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
+import { uploadTestingSessionFiles } from "@/lib/testing-session-attachments/upload-client";
 import ScbaPackSessionFlowTestModal, {
 	ScbaPackSessionFlowTestValues,
 } from "@/components/inventory/ScbaPackSessionFlowTestModal";
@@ -922,6 +923,14 @@ export default function ScbaPackWorkspace({
 			if (sessionInsert.error || !sessionInsert.data) {
 				setIsSavingSessionFlowTest(false);
 				setSessionFlowTestErrorMessage(sessionInsert.error?.message || "Unable to create testing session.");
+				return;
+			}
+
+			try {
+				await uploadTestingSessionFiles("scba-pack-flow", sessionInsert.data.id, values.attachments ?? []);
+			} catch (error) {
+				setIsSavingSessionFlowTest(false);
+				setSessionFlowTestErrorMessage(error instanceof Error ? error.message : "Unable to upload testing documents.");
 				return;
 			}
 
