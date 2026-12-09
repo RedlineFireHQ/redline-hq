@@ -22,7 +22,7 @@ export default function TestingSessionAttachments({kind,sessionId}:{kind:"scba-p
  }
  async function remove(id:string){if(!window.confirm("Remove this testing document?"))return;setBusy(true);setError("");try{const r=await fetch(base+"/"+id,{method:"DELETE"});const j=await r.json();if(!r.ok)throw new Error(j.error||"Unable to remove attachment.");await load();}catch(e){setError(e instanceof Error?e.message:"Unable to remove attachment.");}finally{setBusy(false);}}
  return <section className="space-y-3 rounded-xl border border-white/10 bg-[#202020] p-4">
-  <div><h2 className="text-lg font-semibold text-white">Outside Tester Documents</h2><p className="mt-1 text-sm text-neutral-400">Keep the tester’s report or certificate with this testing session. PDF or photo, maximum 15 MB each.</p></div>
+  <div><h2 className="text-sm font-semibold text-white">Session Attachments</h2><p className="mt-1 text-sm text-neutral-400">Attach the tester’s report or certificate to this saved session. PDF or photo, maximum 15 MB each.</p></div>
   {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
   {items.length===0?<p className="text-sm text-neutral-400">No documents attached yet.</p>:<ul className="space-y-2">{items.map(file=><li key={file.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 p-3">
    <a className="break-all text-sm text-blue-300 underline" href={base+"/"+file.id} target="_blank" rel="noreferrer">{file.original_filename}</a>
