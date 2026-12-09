@@ -9,6 +9,7 @@ import HoseTestingSessionModal, {
 } from "@/components/inventory/HoseTestingSessionModal";
 import { supabase } from "@/lib/supabase";
 import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
+import { uploadTestingSessionFiles } from "@/lib/testing-session-attachments/upload-client";
 
 const HOSE_TESTING_RESUME_STORAGE_KEY = "fire-hose-testing-resume";
 
@@ -1031,6 +1032,13 @@ export default function InventoryCategoryWorkspace({
 
 				if (sessionInsertError || !sessionInsertData?.id) {
 					setToastMessage(sessionInsertError?.message || "Unable to save testing session history.");
+					return false;
+				}
+
+				try {
+					await uploadTestingSessionFiles("fire-hose", sessionInsertData.id, values.attachments ?? []);
+				} catch (error) {
+					setToastMessage(error instanceof Error ? error.message : "Unable to upload hose testing documents.");
 					return false;
 				}
 
