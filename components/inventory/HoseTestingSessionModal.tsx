@@ -338,6 +338,7 @@ export default function HoseTestingSessionModal({
 				testingDate,
 				tester,
 				hoseStatuses,
+				attachments,
 			});
 			setIsFinishing(false);
 
@@ -372,6 +373,7 @@ export default function HoseTestingSessionModal({
 				testingDate,
 				tester,
 				hoseStatuses,
+				attachments,
 				},
 			);
 			setIsCreatingDeficiencies(false);
