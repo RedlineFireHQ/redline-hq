@@ -10,6 +10,7 @@ import {
 } from "@/lib/apparatus/checklist";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import DiscardApparatusCheckButton from "@/components/apparatus/DiscardApparatusCheckButton";
 
 interface DailyCheckPageProps {
   params: Promise<{
@@ -965,13 +966,16 @@ export default async function DailyCheckPage({
           ) : null}
         </div>
 
-        <div className="flex">
+        <div className="flex flex-wrap items-center gap-3">
           <Link
             href={`/apparatus/${id}`}
             className="rounded-xl border border-neutral-700 px-6 py-4 text-white transition hover:bg-neutral-800"
           >
             Back to Apparatus
           </Link>
+          {!inspectionAlreadyCompleted && activeCheckSessionId ? (
+            <DiscardApparatusCheckButton sessionId={activeCheckSessionId} destination="/apparatus" />
+          ) : null}
         </div>
 
         {showConfirmationDialog ? (
