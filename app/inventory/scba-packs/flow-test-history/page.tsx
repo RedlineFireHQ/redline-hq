@@ -142,6 +142,14 @@ export default async function ScbaPackFlowTestHistoryPage({
 		.order("created_at", { ascending: false });
 
 	const rows = (flowTestRows ?? []) as FlowTestRow[];
+	const sessionIds = Array.from(new Set(rows.map((row) => row.testing_session_id).filter((id): id is string => Boolean(id))));
+	const { data: sessionRows } = sessionIds.length ? await supabase
+		.from("scba_pack_testing_sessions")
+		.select("id, test_date, tester, tester_name, company_name, notes, session_notes")
+		.eq("department_id", departmentId)
+		.in("id", sessionIds)
+		.order("test_date", { ascending: false }) : { data: [] as Array<{id:string}> };
+	const sessions = (sessionRows ?? []) as Array<{id:string;test_date:string|null;tester:string|null;tester_name:string|null;company_name:string|null;notes:string|null;session_notes:string|null}>;
 	const passCount = rows.filter((row) => (row.result ?? "").trim().toLowerCase() === "pass").length;
 	const failCount = rows.filter((row) => (row.result ?? "").trim().toLowerCase() === "fail").length;
 	const departmentName = currentMember?.name ?? "Department";
@@ -183,10 +191,6 @@ export default async function ScbaPackFlowTestHistoryPage({
 						</Link>
 					</div>
 				</div>
-
-				{Array.from(new Set(rows.map((row) => row.testing_session_id).filter((id): id is string => Boolean(id)))).map((sessionId) => (
-					<TestingSessionAttachments key={sessionId} kind="scba-pack-flow" sessionId={sessionId} />
-				))}
 
 				<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
 					<div className="overflow-x-auto">
@@ -230,6 +234,16 @@ export default async function ScbaPackFlowTestHistoryPage({
 						</table>
 					</div>
 				</section>
+
+				{sessions.map((session) => (
+					<section key={session.id} className="space-y-3 rounded-xl border border-neutral-700 bg-[#2E2E2E] p-4">
+						<div>
+							<h2 className="font-bold text-white">{formatDate(session.test_date)} — {session.tester_name || session.tester || "Tester"}{session.company_name ? ", " + session.company_name : ""}</h2>
+							{(session.notes || session.session_notes) ? <p className="mt-1 text-sm text-neutral-300">{session.notes || session.session_notes}</p> : null}
+						</div>
+						<TestingSessionAttachments kind="scba-pack-flow" sessionId={session.id} />
+					</section>
+				))}
 			</div>
 		
 	);
