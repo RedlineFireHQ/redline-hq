@@ -13,7 +13,6 @@ import ScbaPackFlowTestModal, {
 	ScbaPackFlowTestTesterOption,
 	ScbaPackFlowTestValues,
 } from "@/components/inventory/ScbaPackFlowTestModal";
-import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
 import ScbaPackSessionFlowTestModal, {
 	ScbaPackSessionFlowTestValues,
 } from "@/components/inventory/ScbaPackSessionFlowTestModal";
@@ -277,7 +276,6 @@ export default function ScbaPackWorkspace({
 	const [isModalOpen, setIsModalOpen] = useState(false);
 	const [isFlowTestModalOpen, setIsFlowTestModalOpen] = useState(false);
 	const [isSessionFlowTestModalOpen, setIsSessionFlowTestModalOpen] = useState(false);
-	const [flowTestSessions, setFlowTestSessions] = useState<Array<{id:string;test_date:string;tester:string;tester_name:string|null;company_name:string|null;session_notes:string|null;notes:string|null}>>([]);
 	const [editPackId, setEditPackId] = useState<string | null>(null);
 	const [qrPack, setQrPack] = useState<ScbaPackRecord | null>(null);
 	const [toastMessage, setToastMessage] = useState<string | null>(initialError);
@@ -820,6 +818,10 @@ export default function ScbaPackWorkspace({
 			}
 
 			const tester = testerResolution.tester;
+			if (values.testerType === "external" && !normalizeOptionalText(values.externalTesterCompany)) {
+				setFlowTestErrorMessage("Testing company is required for an external tester.");
+				return;
+			}
 			if (!testDate || !tester || !result) {
 				setFlowTestErrorMessage("Test Date, Tester, and Result are required.");
 				return;
@@ -835,7 +837,7 @@ export default function ScbaPackWorkspace({
 			setFlowTestErrorMessage(null);
 
 			const sessionResult = await supabase.from("scba_pack_testing_sessions")
-				.insert({ department_id: departmentId, test_date: testDate, tester })
+				.insert({ department_id: departmentId, test_date: testDate, tester, tester_name: values.testerType === "external" ? normalizeOptionalText(values.externalTesterName) : tester, company_name: normalizeOptionalText(values.externalTesterCompany) || null, notes: normalizeOptionalText(values.notes) || null, session_notes: normalizeOptionalText(values.notes) || null })
 				.select("id").single();
 			if (sessionResult.error || !sessionResult.data) {
 				setIsSavingFlowTest(false);
@@ -871,16 +873,6 @@ export default function ScbaPackWorkspace({
 			setToastMessage(`Flow test saved for Pack ${editingRow.pack_number}.`);
 		})();
 	};
-
-	const loadFlowTestSessions = async () => {
-		if (!departmentId) return;
-		const { data, error } = await supabase.from("scba_pack_testing_sessions")
-			.select("id, test_date, tester, tester_name, company_name, session_notes, notes")
-			.eq("department_id", departmentId).order("test_date", { ascending: false }).order("created_at", { ascending: false });
-		if (!error) setFlowTestSessions((data ?? []) as typeof flowTestSessions);
-	};
-
-	useEffect(() => { void loadFlowTestSessions(); }, [departmentId]);
 
 	const saveSessionFlowTests = (values: ScbaPackSessionFlowTestValues) => {
 		void (async () => {
@@ -980,7 +972,6 @@ export default function ScbaPackWorkspace({
 			setIsSavingSessionFlowTest(false);
 			await refreshPacks();
 			closeSessionFlowTestModal();
-			await loadFlowTestSessions();
 			setToastMessage(`Session flow test saved for ${processedCount} pack${processedCount === 1 ? "" : "s"}.`);
 		})();
 	};
@@ -1001,14 +992,6 @@ export default function ScbaPackWorkspace({
 					</div>
 				</div>
 			) : null}
-
-			<section className="space-y-4 rounded-2xl border border-white/10 bg-[#202020] p-5">
-				<h2 className="text-xl font-bold text-white">Flow Testing Session History</h2>
-				{flowTestSessions.length === 0 ? <p className="text-sm text-neutral-400">No flow testing sessions recorded.</p> : flowTestSessions.map((session) => <div key={session.id} className="space-y-3 rounded-xl border border-white/10 bg-[#292929] p-4">
-					<div><h3 className="font-semibold text-white">{session.test_date} — {session.tester_name || session.tester}{session.company_name ? `, ${session.company_name}` : ""}</h3>{(session.notes || session.session_notes) && <p className="mt-1 text-sm text-neutral-300">{session.notes || session.session_notes}</p>}</div>
-					<TestingSessionAttachments kind="scba-pack-flow" sessionId={session.id} />
-				</div>)}
-			</section>
 
 			<section className="rounded-2xl border border-red-900 bg-[#242424] p-5">
 				<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
