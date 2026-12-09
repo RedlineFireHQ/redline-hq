@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import GeneratorLogFields from "@/components/apparatus/GeneratorLogFields";
+import DiscardApparatusCheckButton from "@/components/apparatus/DiscardApparatusCheckButton";
 import {
   getChecklistProgress,
   type ApparatusChecklistProgressRow,
@@ -328,12 +329,15 @@ export default function ApparatusChecklistWorkspace({
           </p>
         </div>
 
-        <Link
-          href={returnTo}
-          className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-zinc-100 transition hover:bg-white/[0.08]"
-        >
-          Back to Overall Result
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={returnTo}
+            className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-zinc-100 transition hover:bg-white/[0.08]"
+          >
+            Back to Overall Result
+          </Link>
+          <DiscardApparatusCheckButton sessionId={checkSessionId} destination="/apparatus" compact />
+        </div>
       </div>
 
       <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-3 text-sm leading-relaxed text-neutral-200">
