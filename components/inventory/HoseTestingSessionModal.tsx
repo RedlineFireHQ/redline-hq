@@ -9,6 +9,7 @@ export type HoseTestingSessionValues = {
 	tester: string;
 	company: string;
 	notes: string;
+	mode: "session" | "quick";
 	hoseStatuses: Record<string, HoseTestingStatus>;
 };
 
@@ -344,6 +345,7 @@ export default function HoseTestingSessionModal({
 				tester,
 				company,
 				notes,
+				mode,
 				hoseStatuses,
 			});
 			setIsFinishing(false);
