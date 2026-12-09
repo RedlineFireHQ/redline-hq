@@ -537,6 +537,7 @@ export default async function DailyCheckPage({
           .eq("department_id", apparatus?.department_id ?? "")
           .eq("apparatus_id", id)
           .eq("member_id", currentMemberId)
+          .eq("session_id", activeCheckSessionId ?? "00000000-0000-0000-0000-000000000000")
       : Promise.resolve({ data: [], error: null }),
   ]);
 
@@ -650,7 +651,7 @@ export default async function DailyCheckPage({
     selectedPendingResult === "out-of-service"
       ? outOfServiceLaunchHref
       : readyWithDeficienciesLaunchHref;
-  const reviewInspectionItemsHref = `/apparatus/${id}/daily-check/checklist?returnTo=${encodeURIComponent(
+  const reviewInspectionItemsHref = `/apparatus/${id}/daily-check/checklist?checkSessionId=${encodeURIComponent(activeCheckSessionId ?? "")}&returnTo=${encodeURIComponent(
     selectedResult
         ? `/apparatus/${id}/daily-check?result=${selectedResult}${sessionQueryPart}${readingsSuffix}`
         : `/apparatus/${id}/daily-check${activeCheckSessionId ? `?checkSessionId=${encodeURIComponent(activeCheckSessionId)}` : ""}${activeCheckSessionId && readingsQueryPart ? `&${readingsQueryPart}` : !activeCheckSessionId && readingsQueryPart ? `?${readingsQueryPart}` : ""}`,
