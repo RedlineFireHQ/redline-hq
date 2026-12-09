@@ -379,11 +379,12 @@ export default function HoseTestingSessionModal({
 					hasActiveDeficiency: row.hasActiveDeficiency,
 				})),
 				{
-				testingDate,
-				tester,
-				company,
-				notes,
-				hoseStatuses,
+					testingDate,
+					tester,
+					company,
+					notes,
+					mode,
+					hoseStatuses,
 				},
 			);
 			setIsCreatingDeficiencies(false);
