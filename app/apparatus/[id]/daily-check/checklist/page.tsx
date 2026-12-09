@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import PageLayout from "@/components/layout/PageLayout";
 import ApparatusChecklistWorkspace from "@/components/apparatus/ApparatusChecklistWorkspace";
+import ApparatusCheckExitGuard from "@/components/apparatus/ApparatusCheckExitGuard";
 import { getApparatusById } from "@/lib/database";
 import { getCurrentMember } from "@/lib/current-member";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -117,6 +118,7 @@ export default async function ApparatusChecklistPage({
 
   return (
     <PageLayout>
+      <ApparatusCheckExitGuard sessionId={activeSession.id} />
       <div className="space-y-6">
         <Link
           href={safeReturnTo}
