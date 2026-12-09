@@ -11,7 +11,7 @@ export async function POST(request: Request, context: { params: Promise<{kind:st
  if(!validation.ok) return attachmentJson({error:validation.error},400);
  const file=validation.files[0];
  const path=`${actor.departmentId}/sessions/${id}/${crypto.randomUUID()}.${file.extension}`;
- const {data,error}=await actor.admin.storage.from(actor.config.bucket).createSignedUploadUrl(path);
+ const {data,error}=await actor.supabase.storage.from(actor.config.bucket).createSignedUploadUrl(path);
  if(error||!data?.token) return attachmentJson({error:error?.message||"Unable to prepare upload."},500);
  return attachmentJson({path,token:data.token});
 }
