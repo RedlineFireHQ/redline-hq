@@ -68,7 +68,7 @@ export default function HoseTestingSessionModal({
 
 		if (resumeValues) {
 			setTestingDate(resumeValues.testingDate || todayIsoDate());
-			setTester(resumeValues.tester || defaultTester);
+			setTester(resumeValues.tester || "");
 			setCompany(resumeValues.company || "");
 			setMode(resumeValues.mode || "session");
 			setNotes(resumeValues.notes || "");
@@ -80,7 +80,7 @@ export default function HoseTestingSessionModal({
 			setSessionStep("summary");
 		} else {
 			setTestingDate(todayIsoDate());
-			setTester(defaultTester);
+			setTester("");
 			setCompany("");
 			setNotes("");
 			setHoseStatuses(Object.fromEntries(hoses.map((hose) => [hose.id, "untested"])));
@@ -89,7 +89,6 @@ export default function HoseTestingSessionModal({
 
 		setIsFinishing(false);
 		setIsCreatingDeficiencies(false);
-		setMode("session");
 		setQuickInput("");
 		setQuickSelectedHoseId("");
 	}, [isOpen, resumeValues]);
@@ -490,6 +489,9 @@ export default function HoseTestingSessionModal({
 							<div>
 								<p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Tester</p>
 								<p className="mt-1 text-sm text-neutral-200">{tester || "-"}</p>
+							<p className="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Testing Company</p>
+							<p className="mt-1 text-sm text-neutral-200">{company || "-"}</p>
+							{notes ? <><p className="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Session Notes</p><p className="mt-1 text-sm text-neutral-200">{notes}</p></> : null}
 							</div>
 						</div>
 
@@ -589,7 +591,7 @@ export default function HoseTestingSessionModal({
 						<div className="mt-4 grid gap-3 md:grid-cols-3">
 					<label className="grid gap-1.5">
 						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">
-							Testing Date
+							Testing Date *
 						</span>
 						<input
 							type="date"
