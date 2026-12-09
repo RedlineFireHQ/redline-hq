@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { supabase } from "@/lib/supabase";
+import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
 
 type HoseStatus = "untested" | "passed" | "failed";
 type Step = "testing" | "summary";
@@ -80,6 +81,7 @@ export default function MobileHoseQuickTest({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const [success, setSuccess] = useState<string | null>(null);
+  const [recentSessionId, setRecentSessionId] = useState<string | null>(null);
   const [deficiencyHose, setDeficiencyHose] = useState<Hose | null>(null);
   const [deficiencyDescription, setDeficiencyDescription] = useState("");
   const [deficiencyCategoryId, setDeficiencyCategoryId] = useState(deficiencyCategories[0]?.id ?? "");
@@ -241,6 +243,7 @@ export default function MobileHoseQuickTest({
     }
 
     setSuccess(`Successfully tested ${testedHoses.length} hose${testedHoses.length === 1 ? "" : "s"}.`);
+    setRecentSessionId(sessionId);
     setStatuses(Object.fromEntries(hoses.map((hose) => [hose.id, "untested"])));
     setSelectedHoseIds(new Set());
     setParticipants([]);
@@ -258,6 +261,7 @@ export default function MobileHoseQuickTest({
         <Link href="/mobile" className="inline-flex min-h-12 items-center text-sm font-bold text-white/65">Back to Field Actions</Link>
         <header className="mt-5 border-b border-white/10 pb-5"><p className="text-xs font-bold uppercase tracking-[0.22em] text-[#ef2b2d]">Field Action</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">Hose Testing</h1><p className="mt-2 text-sm text-white/60">Quick Test · scan, mark, continue.</p></header>
         {success ? <p className="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-sm font-bold text-emerald-100">{success}</p> : null}
+        {recentSessionId ? <div className="mt-5"><TestingSessionAttachments kind="fire-hose" sessionId={recentSessionId} /></div> : null}
         {error ? <p className="mt-5 rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-100">{error}</p> : null}
 
         {step === "testing" ? <>
