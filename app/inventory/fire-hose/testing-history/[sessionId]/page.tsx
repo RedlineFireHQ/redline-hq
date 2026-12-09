@@ -1,5 +1,6 @@
 import Link from "next/link";
 import PrintTestingRecordButton from "@/components/inventory/PrintTestingRecordButton";
+import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getCurrentMember } from "@/lib/current-member";
 
@@ -278,6 +279,8 @@ export default async function FireHoseTestingHistorySessionPage({
 						</div>
 					</div>
 				</section>
+
+				<TestingSessionAttachments kind="fire-hose" sessionId={session.id} />
 
 				<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
 					<div className="overflow-x-auto">
