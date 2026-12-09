@@ -1130,8 +1130,11 @@ export default function InventoryCategoryWorkspace({
 				router.refresh();
 				if (options?.closeModalOnSuccess ?? true) {
 					setIsTestingModalOpen(false);
+					setToastMessage(`Successfully tested ${targetRows.length} hoses. Opening the saved session so you can attach the test report.`);
+					router.push(`/inventory/fire-hose/testing-history/${sessionInsertData.id}`);
+				} else {
+					setToastMessage(`Successfully tested ${targetRows.length} hoses.`);
 				}
-				setToastMessage(`Successfully tested ${targetRows.length} hoses.`);
 				return true;
 			} catch (err) {
 				console.error("START HOSE TEST ERROR", err);
