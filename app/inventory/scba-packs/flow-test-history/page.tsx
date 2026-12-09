@@ -1,5 +1,6 @@
 import Link from "next/link";
 import PrintScbaPackFlowTestRecordButton from "@/components/inventory/PrintScbaPackFlowTestRecordButton";
+import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getCurrentMember } from "@/lib/current-member";
 
@@ -18,6 +19,7 @@ type FlowTestRow = {
 	result: string | null;
 	notes: string | null;
 	created_at: string | null;
+	testing_session_id: string | null;
 };
 
 interface ScbaPackFlowTestHistoryPageProps {
@@ -133,7 +135,7 @@ export default async function ScbaPackFlowTestHistoryPage({
 
 	const { data: flowTestRows } = await supabase
 		.from("scba_pack_flow_tests")
-		.select("id, test_date, tester, result, notes, created_at")
+		.select("id, test_date, tester, result, notes, created_at, testing_session_id")
 		.eq("department_id", departmentId)
 		.eq("scba_pack_id", packId)
 		.order("test_date", { ascending: false })
@@ -181,6 +183,10 @@ export default async function ScbaPackFlowTestHistoryPage({
 						</Link>
 					</div>
 				</div>
+
+				{Array.from(new Set(rows.map((row) => row.testing_session_id).filter((id): id is string => Boolean(id)))).map((sessionId) => (
+					<TestingSessionAttachments key={sessionId} kind="scba-pack-flow" sessionId={sessionId} />
+				))}
 
 				<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
 					<div className="overflow-x-auto">
