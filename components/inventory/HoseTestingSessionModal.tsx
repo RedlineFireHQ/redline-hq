@@ -686,10 +686,16 @@ export default function HoseTestingSessionModal({
 					<button
 						type="button"
 						disabled={selectedCount === 0 || !testingDate}
-						onClick={() => setSessionStep("summary")}
+						onClick={() => {
+							if (failedRowsMissingDeficiency.length > 0) {
+								setSessionStep("summary");
+							} else {
+								void finishSession();
+							}
+						}}
 						className="rounded-lg border border-red-500/40 bg-red-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
 					>
-						Save Test Session
+						Save Session
 					</button>
 				</div>
 					</>
