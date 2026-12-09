@@ -967,15 +967,16 @@ export default async function DailyCheckPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href={`/apparatus/${id}`}
-            className="rounded-xl border border-neutral-700 px-6 py-4 text-white transition hover:bg-neutral-800"
-          >
-            Back to Apparatus
-          </Link>
           {!inspectionAlreadyCompleted && activeCheckSessionId ? (
-            <DiscardApparatusCheckButton sessionId={activeCheckSessionId} destination="/apparatus" />
-          ) : null}
+            <DiscardApparatusCheckButton sessionId={activeCheckSessionId} destination="/apparatus" label="Discard Check and Go Back" />
+          ) : (
+            <Link
+              href={`/apparatus/${id}`}
+              className="rounded-xl border border-neutral-700 px-6 py-4 text-white transition hover:bg-neutral-800"
+            >
+              Back to Apparatus
+            </Link>
+          )}
         </div>
 
         {showConfirmationDialog ? (
