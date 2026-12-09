@@ -223,6 +223,11 @@ export default async function FireHoseTestingHistoryPage({
 							</table>
 						</div>
 					</section>
+					<div className="space-y-4">
+						{Array.from(new Set(hoseHistory.map((row) => row.testing_session_id).filter((id): id is string => Boolean(id)))).map((sessionId) => (
+							<TestingSessionAttachments key={sessionId} kind="fire-hose" sessionId={sessionId} />
+						))}
+					</div>
 				</div>
 			
 		);
