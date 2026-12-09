@@ -9,7 +9,6 @@ import HoseTestingSessionModal, {
 } from "@/components/inventory/HoseTestingSessionModal";
 import { supabase } from "@/lib/supabase";
 import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
-import { uploadTestingSessionFiles } from "@/lib/testing-session-attachments/upload-client";
 
 const HOSE_TESTING_RESUME_STORAGE_KEY = "fire-hose-testing-resume";
 
@@ -142,7 +141,7 @@ export default function InventoryCategoryWorkspace({
 	);
 	const [toastMessage, setToastMessage] = useState<string | null>(initialError);
 	const [toastVisible, setToastVisible] = useState(Boolean(initialError));
-	const [recentFireHoseSessionId, setRecentFireHoseSessionId] = useState<string | null>(null);
+	const [fireHoseSessions, setFireHoseSessions] = useState<Array<{id:string;test_date:string;tester:string;company_name:string|null;notes:string|null}>>([]);
 
 	useEffect(() => {
 		console.log("[fire-hose][trace] InventoryCategoryWorkspace rows prop", rows);
@@ -883,6 +882,16 @@ export default function InventoryCategoryWorkspace({
 		return { ok: true, failedRow: row };
 	};
 
+	const loadFireHoseSessions = async () => {
+		if (!departmentId) return;
+		const { data, error } = await supabase.from("fire_hose_testing_sessions")
+			.select("id, test_date, tester, company_name, notes")
+			.eq("department_id", departmentId).order("test_date", { ascending: false }).order("created_at", { ascending: false });
+		if (!error) setFireHoseSessions((data ?? []) as typeof fireHoseSessions);
+	};
+
+	useEffect(() => { if (title === "Fire Hose") void loadFireHoseSessions(); }, [departmentId, title]);
+
 	const saveTestingSession = (
 		values: HoseTestingSessionValues,
 		options?: {
@@ -1020,12 +1029,15 @@ export default function InventoryCategoryWorkspace({
 				}
 
 				const testerLabel = values.tester.trim() || testerName || "Unknown Tester";
+				if (!values.company.trim()) { setToastMessage("Testing company is required."); return false; }
 				const { data: sessionInsertData, error: sessionInsertError } = await supabase
 					.from("fire_hose_testing_sessions")
 					.insert({
 						department_id: departmentId,
 						test_date: values.testingDate,
 						tester: testerLabel,
+						company_name: values.company.trim(),
+						notes: values.notes.trim() || null,
 					})
 					.select("id")
 					.single();
@@ -1035,12 +1047,6 @@ export default function InventoryCategoryWorkspace({
 					return false;
 				}
 
-				try {
-					await uploadTestingSessionFiles("fire-hose", sessionInsertData.id, values.attachments ?? []);
-				} catch (error) {
-					setToastMessage(error instanceof Error ? error.message : "Unable to upload hose testing documents.");
-					return false;
-				}
 
 				const testingResultsPayload = targetRows
 					.filter((row): row is InventoryRow & { id: string } => Boolean(row.id))
@@ -1126,7 +1132,7 @@ export default function InventoryCategoryWorkspace({
 					setIsTestingModalOpen(false);
 				}
 				setToastMessage(`Successfully tested ${targetRows.length} hoses.`);
-				setRecentFireHoseSessionId(sessionInsertData.id);
+				await loadFireHoseSessions();
 				return true;
 			} catch (err) {
 				console.error("START HOSE TEST ERROR", err);
@@ -1659,7 +1665,13 @@ export default function InventoryCategoryWorkspace({
 				)}
 			</section>
 
-			{recentFireHoseSessionId ? <TestingSessionAttachments kind="fire-hose" sessionId={recentFireHoseSessionId} /> : null}
+			{title === "Fire Hose" ? <section className="space-y-4 rounded-2xl border border-white/10 bg-[#202020] p-5">
+				<h2 className="text-xl font-bold text-white">Fire Hose Testing Session History</h2>
+				{fireHoseSessions.length === 0 ? <p className="text-sm text-neutral-400">No fire hose testing sessions recorded.</p> : fireHoseSessions.map((session) => <div key={session.id} className="space-y-3 rounded-xl border border-white/10 bg-[#292929] p-4">
+					<div><h3 className="font-semibold text-white">{session.test_date} — {session.tester}{session.company_name ? `, ${session.company_name}` : ""}</h3>{session.notes && <p className="mt-1 text-sm text-neutral-300">{session.notes}</p>}</div>
+					<TestingSessionAttachments kind="fire-hose" sessionId={session.id} />
+				</div>)}
+			</section> : null}
 
 			<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
 				<div className={title === "Fire Hose" ? "max-h-[700px] overflow-auto" : "overflow-x-auto"}>
