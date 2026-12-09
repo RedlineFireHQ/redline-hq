@@ -1028,7 +1028,7 @@ export default function InventoryCategoryWorkspace({
 				}
 
 				const selectedHoseTester = values.testerType === "member" ? hoseTesterOptions.find((m) => m.id === values.memberId) : null;
-				const testerLabel = values.testerType === "member" ? (selectedHoseTester?.label ?? "") : values.tester.trim();
+				const testerLabel = values.mode === "quick" ? (values.tester.trim() || testerName || "Department Quick Test") : values.testerType === "member" ? (selectedHoseTester?.label ?? "") : values.tester.trim();
 				if (values.mode === "session" && (!testerLabel || (values.testerType === "external" && !values.company.trim()))) { setToastMessage(values.testerType === "member" ? "Select a department member." : "External tester name and testing company are required."); return false; }
 				const { data: sessionInsertData, error: sessionInsertError } = await supabase
 					.from("fire_hose_testing_sessions")
