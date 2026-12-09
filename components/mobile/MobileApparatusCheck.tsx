@@ -189,7 +189,6 @@ export default function MobileApparatusCheck({
   const filteredAvailableHelpers = uniqueParticipants(availableMemberOptions).filter((helper) =>
     helper.name.toLowerCase().includes(helperSearch.trim().toLowerCase()),
   );
-  const returnTo = `/mobile/apparatus-checks/${apparatusId}`;
   useEffect(() => {
     if (pendingHelperId) {
       return;
@@ -460,6 +459,18 @@ export default function MobileApparatusCheck({
     setIsDeficiencyOpen(false);
   }
 
+  async function discardCheck() {
+    if (!window.confirm("Discard this unfinished check? Your checklist marks will be cleared.")) return;
+    if (sessionId) {
+      const { error: clearError } = await supabase.from("apparatus_inspection_checklist_progress").delete().eq("session_id", sessionId);
+      if (clearError) { setError(clearError.message || "Unable to clear the unfinished checklist marks. Please try again."); return; }
+      const { data: session, error: sessionError } = await supabase.from("apparatus_check_sessions").update({ state: "abandoned", abandoned_at: new Date().toISOString() }).eq("id", sessionId).eq("state", "in_progress").is("completed_at", null).select("id").maybeSingle();
+      if (sessionError || !session?.id) { setError(sessionError?.message || "This check is already completed or is no longer active. Its draft marks were cleared."); return; }
+    }
+    router.replace("/mobile/apparatus-checks");
+    router.refresh();
+  }
+
   async function submitCheck() {
     if (!sessionId || !selectedResult || !requiredComplete) return;
     setIsSubmitting(true);
@@ -496,7 +507,7 @@ export default function MobileApparatusCheck({
     <main className="min-h-screen bg-[#101010] px-4 pb-8 pt-4 text-white sm:px-8 lg:px-10">
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-          <Link href="/mobile/apparatus-checks" className="inline-flex min-h-12 items-center text-sm font-bold text-white/65">Back to apparatus</Link>
+          <button type="button" onClick={() => void discardCheck()} className="inline-flex min-h-12 items-center text-sm font-bold text-white/65">Discard check and go back</button>
           <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#ef2b2d]">Operational check</span>
         </div>
 
