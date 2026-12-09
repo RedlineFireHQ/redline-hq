@@ -1,5 +1,4 @@
 import { getActiveDepartmentMember } from "@/lib/pump-tests/access";
-import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 export const attachmentKinds = {
@@ -19,6 +18,6 @@ export async function testingSessionActor(kind: AttachmentKind, sessionId: strin
   const permission = await supabase.rpc("member_has_inventory_permission",{p_department_id:member.departmentId,p_permission_key:config.permission});
   if (permission.error) throw new Error(permission.error.message);
   if (permission.data !== true) return null;
-  return { ...member, supabase, admin:createSupabaseAdminClient(), config };
+  return { ...member, supabase, config };
 }
 export function attachmentJson(body: unknown,status=200) { return Response.json(body,{status,headers:{"cache-control":"no-store"}}); }
