@@ -218,6 +218,9 @@ export default function HoseTestingSessionModal({
 	};
 
 	const quickSelectedHose = hoses.find((hose) => hose.id === quickSelectedHoseId) ?? null;
+	const summaryTester = mode === "session" && testerType === "member"
+		? testerOptions.find((option) => option.id === memberId)?.label ?? ""
+		: tester || (mode === "quick" ? "Department Quick Test" : "");
 	const quickRemainingCount = Math.max(0, hoses.length - quickPassedCount - quickFailedCount);
 
 	const formatSummaryDate = (isoDate: string) => {
@@ -272,7 +275,7 @@ export default function HoseTestingSessionModal({
   <div class="section muted">
     <div>${departmentName}</div>
     <div>Testing Date: ${reportDate}</div>
-    <div>Tester: ${tester || "-"}</div>
+    <div>Tester: ${summaryTester || "-"}</div>
   </div>
 
   <div class="section">
@@ -502,7 +505,7 @@ export default function HoseTestingSessionModal({
 							</div>
 							<div>
 								<p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Tester</p>
-								<p className="mt-1 text-sm text-neutral-200">{tester || "-"}</p>
+								<p className="mt-1 text-sm text-neutral-200">{summaryTester || "-"}</p>
 							<p className="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Testing Company</p>
 							<p className="mt-1 text-sm text-neutral-200">{company || "-"}</p>
 							{notes ? <><p className="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Session Notes</p><p className="mt-1 text-sm text-neutral-200">{notes}</p></> : null}
