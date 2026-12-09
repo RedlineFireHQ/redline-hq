@@ -742,11 +742,22 @@ export default function ScbaPackWorkspace({
 				}
 
 				if (shouldCreateInitialFlowTest) {
+					const { data: initialSession, error: initialSessionError } = await supabase
+						.from("scba_pack_testing_sessions")
+						.insert({ department_id: departmentId, test_date: initialFlowDate, tester: initialFlowTester })
+						.select("id").single();
+					if (initialSessionError || !initialSession) {
+						await supabase.from("scba_packs").delete().eq("id", data.id).eq("department_id", departmentId);
+						setIsSaving(false);
+						setToastMessage(initialSessionError?.message || "Unable to save initial flow-test session.");
+						return;
+					}
 					const { data: flowTestRow, error: flowTestError } = await supabase
 						.from("scba_pack_flow_tests")
 						.insert({
 							scba_pack_id: data.id,
 							department_id: departmentId,
+							testing_session_id: initialSession.id,
 							test_date: initialFlowDate,
 							tester: initialFlowTester,
 							result: initialFlowResult,
@@ -822,6 +833,15 @@ export default function ScbaPackWorkspace({
 			setIsSavingFlowTest(true);
 			setFlowTestErrorMessage(null);
 
+			const sessionResult = await supabase.from("scba_pack_testing_sessions")
+				.insert({ department_id: departmentId, test_date: testDate, tester })
+				.select("id").single();
+			if (sessionResult.error || !sessionResult.data) {
+				setIsSavingFlowTest(false);
+				setFlowTestErrorMessage(sessionResult.error?.message || "Unable to create testing session.");
+				return;
+			}
+
 			const insertResult = await supabase
 				.from("scba_pack_flow_tests")
 				.insert({
@@ -829,6 +849,7 @@ export default function ScbaPackWorkspace({
 					scba_pack_id: editingRow.id,
 					test_date: testDate,
 					tester,
+					testing_session_id: sessionResult.data.id,
 					result,
 					notes: normalizeOptionalText(values.notes) || null,
 				})
