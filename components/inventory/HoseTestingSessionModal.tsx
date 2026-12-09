@@ -7,6 +7,8 @@ export type HoseTestingStatus = "untested" | "passed" | "failed";
 export type HoseTestingSessionValues = {
 	testingDate: string;
 	tester: string;
+	testerType: "member" | "external";
+	memberId: string;
 	company: string;
 	notes: string;
 	mode: "session" | "quick";
@@ -25,6 +27,7 @@ interface HoseTestingSessionModalProps {
 	isOpen: boolean;
 	hoses: HoseTestingItem[];
 	defaultTester: string;
+	testerOptions: Array<{id:string;label:string}>;
 	departmentName?: string;
 	onClose: () => void;
 	onSave: (values: HoseTestingSessionValues) => Promise<boolean>;
@@ -42,6 +45,7 @@ function todayIsoDate() {
 export default function HoseTestingSessionModal({
 	isOpen,
 	hoses,
+	testerOptions,
 	departmentName = "Department",
 	onClose,
 	onSave,
@@ -50,6 +54,8 @@ export default function HoseTestingSessionModal({
 }: HoseTestingSessionModalProps) {
 	const [testingDate, setTestingDate] = useState(todayIsoDate());
 	const [tester, setTester] = useState("");
+	const [testerType, setTesterType] = useState<"member" | "external">("member");
+	const [memberId, setMemberId] = useState("");
 	const [company, setCompany] = useState("");
 	const [notes, setNotes] = useState("");
 	const [hoseStatuses, setHoseStatuses] = useState<Record<string, HoseTestingStatus>>({});
@@ -68,6 +74,8 @@ export default function HoseTestingSessionModal({
 		if (resumeValues) {
 			setTestingDate(resumeValues.testingDate || todayIsoDate());
 			setTester(resumeValues.tester || "");
+			setTesterType(resumeValues.testerType || "external");
+			setMemberId(resumeValues.memberId || "");
 			setCompany(resumeValues.company || "");
 			setMode(resumeValues.mode || "session");
 			setNotes(resumeValues.notes || "");
@@ -81,6 +89,8 @@ export default function HoseTestingSessionModal({
 			setMode("session");
 			setTestingDate(todayIsoDate());
 			setTester("");
+			setTesterType("member");
+			setMemberId("");
 			setCompany("");
 			setNotes("");
 			setHoseStatuses(Object.fromEntries(hoses.map((hose) => [hose.id, "untested"])));
@@ -343,6 +353,8 @@ export default function HoseTestingSessionModal({
 			const saved = await onSave({
 				testingDate,
 				tester,
+				testerType,
+				memberId,
 				company,
 				notes,
 				mode,
@@ -380,6 +392,8 @@ export default function HoseTestingSessionModal({
 				{
 					testingDate,
 					tester,
+					testerType,
+					memberId,
 					company,
 					notes,
 					mode,
