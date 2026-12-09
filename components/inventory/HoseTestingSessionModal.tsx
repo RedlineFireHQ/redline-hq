@@ -42,7 +42,6 @@ function todayIsoDate() {
 export default function HoseTestingSessionModal({
 	isOpen,
 	hoses,
-	defaultTester,
 	departmentName = "Department",
 	onClose,
 	onSave,
@@ -79,6 +78,7 @@ export default function HoseTestingSessionModal({
 			);
 			setSessionStep("summary");
 		} else {
+			setMode("session");
 			setTestingDate(todayIsoDate());
 			setTester("");
 			setCompany("");
