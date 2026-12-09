@@ -70,6 +70,7 @@ export default function HoseTestingSessionModal({
 			setTestingDate(resumeValues.testingDate || todayIsoDate());
 			setTester(resumeValues.tester || defaultTester);
 			setCompany(resumeValues.company || "");
+			setMode(resumeValues.mode || "session");
 			setNotes(resumeValues.notes || "");
 			setHoseStatuses(
 				Object.fromEntries(
@@ -598,7 +599,7 @@ export default function HoseTestingSessionModal({
 					</label>
 
 					<label className="grid gap-1.5 md:col-span-2">
-						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Tester</span>
+						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">External Tester *</span>
 						<input
 							type="text"
 							value={tester}
