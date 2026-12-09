@@ -425,8 +425,11 @@ export default function MobileApparatusCheck({
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/mobile/apparatus-checks" className="inline-flex min-h-12 items-center text-sm font-bold text-white/65">Back to apparatus</Link>
-            {sessionId ? <DiscardApparatusCheckButton sessionId={sessionId} destination="/mobile/apparatus-checks" compact label="Discard Check and Go Back" /> : null}
+            {sessionId ? (
+              <DiscardApparatusCheckButton sessionId={sessionId} destination="/mobile/apparatus-checks" compact label="Discard Check and Go Back" />
+            ) : (
+              <Link href="/mobile/apparatus-checks" className="inline-flex min-h-12 items-center text-sm font-bold text-white/65">Back to apparatus</Link>
+            )}
           </div>
           <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#ef2b2d]">Operational check</span>
         </div>
