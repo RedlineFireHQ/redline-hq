@@ -889,6 +889,19 @@ export default function ScbaPackWorkspace({
 			setIsSavingSessionFlowTest(true);
 			setSessionFlowTestErrorMessage(null);
 
+			const sessionInsert = await supabase.from("scba_pack_testing_sessions").insert({
+				department_id: departmentId,
+				test_date: testDate,
+				tester,
+				session_notes: normalizeOptionalText(values.sessionNotes) || null,
+			}).select("id").single();
+
+			if (sessionInsert.error || !sessionInsert.data) {
+				setIsSavingSessionFlowTest(false);
+				setSessionFlowTestErrorMessage(sessionInsert.error?.message || "Unable to create testing session.");
+				return;
+			}
+
 			let processedCount = 0;
 
 			for (const row of selectedRows) {
@@ -907,6 +920,7 @@ export default function ScbaPackWorkspace({
 						test_date: testDate,
 						tester,
 						result,
+						testing_session_id: sessionInsert.data.id,
 						notes: notes || null,
 					})
 					.select("id")
