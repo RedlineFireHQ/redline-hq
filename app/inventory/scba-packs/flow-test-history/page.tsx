@@ -288,13 +288,14 @@ export default async function ScbaPackFlowTestHistoryPage({
 				</section>
 
 				{sessions.map((session) => (
-					<section key={session.id} className="space-y-3 rounded-xl border border-neutral-700 bg-[#2E2E2E] p-4">
+					<section key={session.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-700 bg-[#2E2E2E] p-4">
 						<div>
 							<h2 className="font-bold text-white">{formatDate(session.test_date)} — {session.tester_name || session.tester || "Tester"}{session.company_name ? ", " + session.company_name : ""}</h2>
 							{(session.notes || session.session_notes) ? <p className="mt-1 text-sm text-neutral-300">{session.notes || session.session_notes}</p> : null}
 						</div>
+						<Link href={`/inventory/scba-packs/flow-test-history?sessionId=${session.id}`} className="rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-sm text-white">View Session & Documents</Link>
 					</section>
-				))}
+				))}}
 			</div>
 		
 	);
