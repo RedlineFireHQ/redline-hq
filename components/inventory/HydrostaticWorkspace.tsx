@@ -123,8 +123,8 @@ export default function HydrostaticWorkspace({ departmentId, cylinderId, resultI
     (!resultId || s.scba_hydro_results.some((r) => r.id === resultId && (!cylinderId || r.cylinder_id === cylinderId))));
   return <div className="mx-auto max-w-6xl space-y-5 p-5 text-white">
     <Link href="/inventory/scba-cylinders" className="text-sm text-red-300">Back to SCBA Cylinders</Link>
-    <h1 className="text-3xl font-bold">Hydrostatic Testing</h1>
-    <p className="text-sm text-neutral-300">Retest interval: five years. Composite-cylinder service life is tracked separately.</p>
+    <h1 className="text-3xl font-bold">SCBA Cylinder Hydrostatic Testing</h1>
+    <p className="text-sm text-neutral-300">Cylinder pressure testing history and certificates. This is separate from SCBA pack flow testing.</p>
     {error && <p role="alert" className="rounded border border-red-500 p-3 text-red-200">{error}</p>}
     {notice && <p className="rounded border border-green-700 p-3 text-green-200">{notice}</p>}
     <button className={buttonClass} onClick={() => { setEditing(null); setForm(emptyForm()); setShowForm(true); setError(null); }}>+ Hydrostatic Testing Session</button>
