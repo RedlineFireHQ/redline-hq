@@ -402,3 +402,67 @@ grant execute on function public.validate_department_registration_candidate(text
 revoke all on table public.daily_checks,public.inspection_results,
  public.notification_email_enqueue_failures,public.operational_email_enqueue_failures,
  public.operational_email_rollouts,public.platform_admins from anon,authenticated;
+
+-- Training RPCs must derive the requesting member from the target row's
+-- department, then verify the exact membership. Never pick the first member
+-- row for a multi-department account.
+do $$
+declare v_def text; v_old text; v_new text;
+begin
+  v_old := $old$
+  select m.id,
+         m.department_id,
+         coalesce(nullif(trim(concat_ws(' ', m.first_name, m.last_name)), ''), m.email)
+  into v_requester_id, v_requester_department_id, v_requester_name
+  from public.members m
+  where
+    (auth.uid() is not null and m.auth_user_id = auth.uid())
+    or (auth.uid() is null and lower(m.email) = lower(coalesce(auth.email(), '')))
+  order by case when auth.uid() is not null and m.auth_user_id = auth.uid() then 0 else 1 end
+  limit 1;
+$old$;
+  v_new := $new$
+  select m.id,m.department_id,
+         coalesce(nullif(trim(concat_ws(' ', m.first_name, m.last_name)), ''), m.email)
+  into v_requester_id,v_requester_department_id,v_requester_name
+  from public.training_assignment_members source_row
+  join public.members m on m.id=source_row.member_id and m.department_id=source_row.department_id
+  join public.auth_user_department_memberships audm on audm.auth_user_id=auth.uid()
+    and audm.member_id=m.id and audm.department_id=m.department_id
+  where source_row.id=p_source_assignment_member_id and m.auth_user_id=auth.uid()
+    and coalesce(m.active,false)=true limit 1;
+$new$;
+  v_def:=pg_get_functiondef('public.add_homework_completed_together_members(uuid,uuid[])'::regprocedure);
+  if position(v_old in v_def)=0 then raise exception 'Could not safely patch add_homework requester resolution'; end if;
+  execute replace(v_def,v_old,v_new);
+
+  v_old := $old$
+  select m.id,
+         m.department_id
+  into v_requester_id, v_requester_department_id
+  from public.members m
+  where (
+      auth.uid() is not null
+      and m.auth_user_id = auth.uid()
+    )
+    or (
+      auth.uid() is null
+      and lower(m.email) = lower(coalesce(auth.email(), ''))
+    )
+  order by case when auth.uid() is not null and m.auth_user_id = auth.uid() then 0 else 1 end
+  limit 1;
+$old$;
+  v_new := $new$
+  select m.id,m.department_id
+  into v_requester_id,v_requester_department_id
+  from public.training_assignment_members target_row
+  join public.members m on m.id=target_row.member_id and m.department_id=target_row.department_id
+  join public.auth_user_department_memberships audm on audm.auth_user_id=auth.uid()
+    and audm.member_id=m.id and audm.department_id=m.department_id
+  where target_row.id=p_assignment_member_id and m.auth_user_id=auth.uid()
+    and coalesce(m.active,false)=true limit 1;
+$new$;
+  v_def:=pg_get_functiondef('public.complete_assigned_training_member(uuid,text)'::regprocedure);
+  if position(v_old in v_def)=0 then raise exception 'Could not safely patch complete_assigned_training_member requester resolution'; end if;
+  execute replace(v_def,v_old,v_new);
+end $$;
