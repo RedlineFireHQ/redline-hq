@@ -364,3 +364,10 @@ where not exists (
     and m.auth_user_id=audm.auth_user_id and coalesce(m.active,false)=true
 );
 revoke all on function public.sync_auth_user_department_membership() from public,anon,authenticated;
+
+-- Trigger functions and internal actor resolver are not public RPC endpoints.
+revoke all on function public.cleanup_ems_container_replacement_action() from public,anon,authenticated;
+revoke all on function public.create_ems_container_replacement_action() from public,anon,authenticated;
+revoke all on function public.sync_outside_submission_iso_fields() from public,anon,authenticated;
+revoke all on function public.validate_ems_container_item_batch_assignment() from public,anon,authenticated;
+revoke all on function public.daily_log_actor(uuid) from public,anon,authenticated;
