@@ -561,3 +561,45 @@ $new$;
   v_def:=replace(v_def,v_old,v_new);
   execute v_def;
 end $$;
+
+-- The pediatric session creator and SCBA mask-fit writer also require the
+-- exact department membership, not just a member row.
+do $$
+declare v_def text; v_old text; v_new text;
+begin
+  v_def:=pg_get_functiondef('public.get_or_create_pediatric_bag_check_session(uuid,uuid,text)'::regprocedure);
+  v_old := $old$
+    select m.id, m.department_id
+    into v_requester_id, v_requester_department_id
+    from public.members m
+    where m.auth_user_id = auth.uid()
+      and m.department_id = v_department_id
+      and coalesce(m.active, false) = true
+    order by m.id
+    limit 1;
+$old$;
+  v_new:=replace(v_old,'from public.members m','from public.members m join public.auth_user_department_memberships audm on audm.auth_user_id=auth.uid() and audm.member_id=m.id and audm.department_id=m.department_id');
+  if position(v_old in v_def)=0 then raise exception 'Pediatric session creation membership resolver not found'; end if;
+  v_def:=replace(v_def,v_old,v_new);
+  v_def:=replace(v_def,'if v_requester_id is null then' || E'\\n    select lower(coalesce(u.email','if v_requester_id is null and auth.uid() is null then' || E'\\n    select lower(coalesce(u.email');
+  execute v_def;
+
+  v_def:=pg_get_functiondef('public.save_scba_mask_fit_session(uuid,uuid,text,date,text,jsonb)'::regprocedure);
+  v_old := $old$
+  select id into v_member_id from public.members
+    where department_id = p_department_id and auth_user_id = auth.uid()
+      and coalesce(active, false) order by id limit 1;
+$old$;
+  v_new := $new$
+  select m.id into v_member_id
+  from public.members m
+  join public.auth_user_department_memberships audm
+    on audm.auth_user_id=auth.uid() and audm.member_id=m.id and audm.department_id=m.department_id
+  where m.department_id=p_department_id and m.auth_user_id=auth.uid()
+    and coalesce(m.active,false)=true
+  order by m.id limit 1;
+$new$;
+  if position(v_old in v_def)=0 then raise exception 'SCBA mask fit membership resolver not found'; end if;
+  v_def:=replace(v_def,v_old,v_new);
+  execute v_def;
+end $$;
