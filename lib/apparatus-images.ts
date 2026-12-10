@@ -35,11 +35,16 @@ const RED_OAK_IMAGES: Record<string, string> = {
   "station generator": "/apparatus/redoak/station-generator.jpg",
 };
 
+const MAPLE_RIDGE_IMAGES: Record<string, string> = {
+  "130": "/apparatus/mapleridge/130.jpg",
+};
+
 const DEPARTMENT_IMAGES = new Map<string, Record<string, string>>([
   ["339028ba-a3d9-4f16-9ee4-80be662fb9ee", ELLIOTT_IMAGES],
   ["4d811b72-1857-4cf4-93b5-9cbbd889153f", ELLIOTT_IMAGES],
   ["44a25960-7d46-45c4-94e9-115833072da8", CEDAR_BLUFF_IMAGES],
   ["82f50d14-216a-4dd1-80f4-58459dc97b97", RED_OAK_IMAGES],
+  ["fb1a9816-e1c3-493c-8965-562a0349e35f", MAPLE_RIDGE_IMAGES],
 ]);
 
 type ApparatusImageSource = {
