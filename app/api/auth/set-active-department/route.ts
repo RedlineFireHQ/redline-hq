@@ -14,9 +14,28 @@ async function getAuthenticatedMemberships() {
     return { error: "Not authenticated.", status: 401 as const, memberships: [] };
   }
 
+  // The membership table, not a member-row role flag, is the authorization
+  // source for department switching.
+  const { data: links, error: linkError } = await supabase
+    .from("auth_user_department_memberships")
+    .select("department_id, member_id")
+    .eq("auth_user_id", user.id);
+
+  if (linkError) {
+    return { error: "Unable to verify department memberships.", status: 500 as const, memberships: [] };
+  }
+
+  const memberIds = Array.from(new Set((links ?? [])
+    .map((row) => typeof row.member_id === "string" ? row.member_id : "")
+    .filter(Boolean)));
+  if (memberIds.length === 0) {
+    return { error: "No active department membership was found.", status: 403 as const, memberships: [] };
+  }
+
   const { data: memberRows, error: memberError } = await supabase
     .from("members")
-    .select("department_id, role")
+    .select("id, department_id, role")
+    .in("id", memberIds)
     .eq("auth_user_id", user.id)
     .eq("active", true);
 
@@ -24,9 +43,10 @@ async function getAuthenticatedMemberships() {
     return { error: "Unable to verify department memberships.", status: 500 as const, memberships: [] };
   }
 
-  const ids = Array.from(new Set((memberRows ?? [])
-    .map((row) => typeof row.department_id === "string" ? row.department_id : "")
-    .filter(Boolean)));
+  const validRows = (memberRows ?? []).filter((member) =>
+    (links ?? []).some((link) => link.member_id === member.id && link.department_id === member.department_id)
+  );
+  const ids = Array.from(new Set(validRows.map((row) => row.department_id).filter((id): id is string => typeof id === "string")));
 
   if (ids.length === 0) {
     return { error: "No active department membership was found.", status: 403 as const, memberships: [] };
@@ -49,7 +69,7 @@ async function getAuthenticatedMemberships() {
       .filter((row) => typeof row.id === "string" && typeof row.name === "string")
       .map((row) => ({
         ...row,
-        role: (memberRows ?? []).find((member) => member.department_id === row.id)?.role ?? null,
+        role: validRows.find((member) => member.department_id === row.id)?.role ?? null,
       })),
   };
 }
