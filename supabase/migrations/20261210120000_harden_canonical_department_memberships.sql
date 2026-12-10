@@ -633,3 +633,10 @@ as $function$
   where auth.uid() is not null and m.department_id=p_department_id and coalesce(m.active,false)=true
   order by m.id limit 1;
 $function$;
+
+-- Public signup uses the SECURITY DEFINER preflight RPC; anonymous clients
+-- do not need direct table or sequence access.
+revoke all on all tables in schema public from anon;
+revoke all on all sequences in schema public from anon;
+alter default privileges in schema public revoke all on tables from anon;
+alter default privileges in schema public revoke all on sequences from anon;
