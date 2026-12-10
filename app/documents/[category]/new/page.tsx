@@ -99,57 +99,23 @@ export default function AddDocumentPage() {
     let isMounted = true;
 
     async function loadMember() {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const currentMemberResponse = await fetch("/api/auth/current-member", {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache" },
+      });
+      const currentMemberPayload = await currentMemberResponse.json().catch(() => null);
 
-      const authUserId = user?.id;
-      const email = user?.email?.trim();
-      if (!authUserId && !email) {
+      if (!currentMemberResponse.ok || currentMemberPayload?.ok !== true || !currentMemberPayload?.member) {
         if (isMounted) {
           setCurrentMember(null);
+          setIsCategoryNotFound(false);
           setIsLoadingMember(false);
         }
         return;
       }
 
-      // Roster email can differ from the auth login email, so resolve by
-      // auth_user_id first (matches getCurrentMember()) before falling back.
-      let data: Record<string, unknown> | null = null;
-      let error: { message?: string } | null = null;
+      const data = currentMemberPayload.member as Record<string, unknown>;
 
-      if (authUserId) {
-        const authUserLookup = await supabase
-          .from("members")
-          .select("id, department_id, role")
-          .eq("auth_user_id", authUserId)
-          .maybeSingle();
-        data = authUserLookup.data;
-        error = authUserLookup.error;
-      }
-
-      if (!data && email) {
-        const emailLookup = await supabase
-          .from("members")
-          .select("id, department_id, role")
-          .eq("email", email)
-          .maybeSingle();
-        data = emailLookup.data;
-        error = emailLookup.error;
-      }
-
-      if (!isMounted) {
-        return;
-      }
-
-      if (error || !data) {
-        setCurrentMember(null);
-        setIsCategoryNotFound(false);
-        setIsLoadingMember(false);
-        return;
-      }
-
-      const row = data as Record<string, unknown>;
       const roleValue = typeof row.role === "string" ? row.role.trim().toLowerCase() : "firefighter";
       const nextMember = {
         id: typeof row.id === "string" ? row.id : String(row.id ?? ""),
