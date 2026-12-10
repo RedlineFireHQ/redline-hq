@@ -371,3 +371,34 @@ revoke all on function public.create_ems_container_replacement_action() from pub
 revoke all on function public.sync_outside_submission_iso_fields() from public,anon,authenticated;
 revoke all on function public.validate_ems_container_item_batch_assignment() from public,anon,authenticated;
 revoke all on function public.daily_log_actor(uuid) from public,anon,authenticated;
+
+-- Preserve the anonymous signup preflight but never expose the linked Auth UUID.
+create or replace function public.validate_department_registration_candidate(
+  p_email text,p_registration_code text
+)
+returns table(member_id uuid,department_id uuid,department_name text,active boolean,auth_user_id uuid,already_linked boolean)
+language plpgsql stable security definer
+set search_path=public,pg_temp
+as $function$
+declare v_department record; v_email text;
+begin
+  v_email:=lower(btrim(coalesce(p_email,'')));
+  if v_email='' then return; end if;
+  select * into v_department from public.resolve_department_registration_code(p_registration_code) limit 1;
+  if v_department.department_id is null then return; end if;
+  return query
+    select m.id,m.department_id,v_department.department_name,coalesce(m.active,false),
+           null::uuid,m.auth_user_id is not null
+    from public.members m
+    where m.department_id=v_department.department_id
+      and lower(coalesce(m.email,''))=v_email
+      and coalesce(m.active,false)=true limit 1;
+end;
+$function$;
+revoke all on function public.validate_department_registration_candidate(text,text) from public,authenticated;
+grant execute on function public.validate_department_registration_candidate(text,text) to anon;
+
+-- Internal-only tables have no client RLS policies; remove client SQL grants.
+revoke all on table public.daily_checks,public.inspection_results,
+ public.notification_email_enqueue_failures,public.operational_email_enqueue_failures,
+ public.operational_email_rollouts,public.platform_admins from anon,authenticated;
