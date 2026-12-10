@@ -9,7 +9,8 @@ import { FormEvent, useEffect, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { supabase } from "@/lib/supabase";
 
-function getPostLoginDestination() {
+function getPostLoginDestination(userEmail?: string | null) {
+	if (userEmail?.trim().toLowerCase() === "it@redlinefirehq.com") return "/it-admin";
 	return Capacitor.isNativePlatform() || window.matchMedia("(max-width: 767px)").matches ? "/mobile" : "/";
 }
 
@@ -37,7 +38,7 @@ export default function LoginPage() {
 
 	useEffect(() => {
 		if (!isLoading && session) {
-			router.replace(session.user.user_metadata?.must_change_password === true ? "/change-password?first=1" : getPostLoginDestination());
+			router.replace(session.user.user_metadata?.must_change_password === true ? "/change-password?first=1" : getPostLoginDestination(session.user.email));
 		}
 	}, [isLoading, router, session]);
 
@@ -63,7 +64,7 @@ export default function LoginPage() {
 		} = await supabase.auth.getUser();
 		const mustChangePassword = signedInUser?.user_metadata?.must_change_password === true;
 
-		router.replace(mustChangePassword ? "/change-password?first=1" : getPostLoginDestination());
+		router.replace(mustChangePassword ? "/change-password?first=1" : getPostLoginDestination(signedInUser?.email));
 		router.refresh();
 	}
 
