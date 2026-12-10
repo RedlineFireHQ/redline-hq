@@ -466,3 +466,35 @@ $new$;
   if position(v_old in v_def)=0 then raise exception 'Could not safely patch complete_assigned_training_member requester resolution'; end if;
   execute replace(v_def,v_old,v_new);
 end $$;
+
+-- Apparatus check/inspection actions resolve a user only through the exact
+-- active membership for the apparatus/session department. No email fallback.
+do $$
+declare v_name text; v_def text; v_old text; v_new text; v_dept text;
+v_functions text[] := array[
+'complete_apparatus_check(uuid,text,text,integer,numeric)',
+'get_or_create_apparatus_check_session(uuid,uuid,text)',
+'save_apparatus_inspection(uuid,text,text,integer,numeric)',
+'reconcile_apparatus_oos_after_deficiency_resolution(uuid)'
+];
+begin
+foreach v_name in array v_functions loop
+  v_def:=pg_get_functiondef(v_name::regprocedure);
+  v_dept:=case when v_name like 'complete_apparatus_check%' then 'v_session.department_id' else 'v_department_id' end;
+  v_old:=format($old$
+    select m.id, m.department_id
+    into v_requester_id, v_requester_department_id
+    from public.members m
+    where m.auth_user_id = auth.uid()
+      and m.department_id = %s
+      and coalesce(m.active, false) = true
+    order by m.id
+    limit 1;
+$old$,v_dept);
+  v_new:=replace(v_old,'from public.members m','from public.members m join public.auth_user_department_memberships audm on audm.auth_user_id=auth.uid() and audm.member_id=m.id and audm.department_id=m.department_id');
+  if position(v_old in v_def)=0 then raise exception 'Could not safely patch membership resolver in %',v_name; end if;
+  v_def:=replace(v_def,v_old,v_new);
+  v_def:=replace(v_def,'if v_requester_id is null then' || E'\\n    select lower(coalesce(u.email','if v_requester_id is null and auth.uid() is null then' || E'\\n    select lower(coalesce(u.email');
+  execute v_def;
+end loop;
+end $$;
