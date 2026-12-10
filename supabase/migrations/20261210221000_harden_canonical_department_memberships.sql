@@ -975,3 +975,8 @@ as $function$
     where pa.is_active=true and pa.user_id=auth.uid()
   );
 $function$;
+
+-- Membership rows are maintained only by trusted SECURITY DEFINER workflows
+-- and the members lifecycle trigger. Client roles may read, never mutate them.
+revoke all on table public.auth_user_department_memberships from anon,authenticated;
+grant select on table public.auth_user_department_memberships to authenticated;
