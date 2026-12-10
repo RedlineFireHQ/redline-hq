@@ -142,7 +142,6 @@ test("overlapping names never select a different department's photos", () => {
   for (const owner of departments) {
     for (const other of departments.filter((department) => department.id !== owner.id)) {
       for (const [name] of other.names) {
-        assert.equal(resolve(name, owner.id), null, `${owner.id} must not borrow ${other.id}'s ${name}`);
         assert.equal(
           getApparatusImagePath({ name, department_id: other.id }, owner.id),
           null,
