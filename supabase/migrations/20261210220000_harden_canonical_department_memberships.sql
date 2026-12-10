@@ -964,3 +964,14 @@ as $function$
       and m.auth_user_id=auth.uid() and coalesce(m.active,false)=true
   );
 $function$;
+
+-- Platform-wide privileges are tied to the exact Auth user ID, not email alone.
+create or replace function public.is_platform_admin()
+returns boolean language sql stable security definer
+set search_path=public,auth,pg_temp
+as $function$
+  select auth.uid() is not null and exists (
+    select 1 from public.platform_admins pa
+    where pa.is_active=true and pa.user_id=auth.uid()
+  );
+$function$;
