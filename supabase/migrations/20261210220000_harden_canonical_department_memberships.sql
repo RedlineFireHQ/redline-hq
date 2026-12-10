@@ -792,7 +792,7 @@ begin
       select distinct (regexp_matches(coalesce(v_new_qual,'')||' '||coalesce(v_new_check,''),
         $re$(?:FROM|JOIN)\s+(?:public\.)?auth_user_department_memberships\s+([a-z_][a-z0-9_]*)$re$,'gi'))[1]
     loop
-      v_pattern:=format('\\m%s\\.auth_user_id',a);
+      v_pattern:=format('\m%s\.auth_user_id',a);
       if v_new_qual is not null then v_new_qual:=regexp_replace(v_new_qual,v_pattern,format('__protected_%s_auth_user_id',a),'gi'); end if;
       if v_new_check is not null then v_new_check:=regexp_replace(v_new_check,v_pattern,format('__protected_%s_auth_user_id',a),'gi'); end if;
     end loop;
@@ -801,13 +801,13 @@ begin
         $re$(?:FROM|JOIN)\s+(?:public\.)?members\s+([a-z_][a-z0-9_]*)$re$,'gi'))[1]
     loop
       v_replacement:=format('public.is_valid_department_member(%s.id,%s.department_id)',a,a);
-      v_pattern:=format('\\m%s\\.auth_user_id\\s*=\\s*\\(\\s*SELECT auth\\.uid\\(\\) AS uid\\s*\\)',a);
+      v_pattern:=format('\m%s\.auth_user_id\s*=\s*\(\s*SELECT auth\.uid\(\) AS uid\s*\)',a);
       if v_new_qual is not null then v_new_qual:=regexp_replace(v_new_qual,v_pattern,v_replacement,'gi'); end if;
       if v_new_check is not null then v_new_check:=regexp_replace(v_new_check,v_pattern,v_replacement,'gi'); end if;
-      v_pattern:=format('\\m%s\\.auth_user_id\\s*=\\s*auth\\.uid\\(\\)',a);
+      v_pattern:=format('\m%s\.auth_user_id\s*=\s*auth\.uid\(\)',a);
       if v_new_qual is not null then v_new_qual:=regexp_replace(v_new_qual,v_pattern,v_replacement,'gi'); end if;
       if v_new_check is not null then v_new_check:=regexp_replace(v_new_check,v_pattern,v_replacement,'gi'); end if;
-      v_pattern:=format('\\m%s\\.auth_user_id\\s*=\\s*\\(\\s*SELECT\\s*\\(\\s*SELECT auth\\.uid\\(\\) AS uid\\s*\\) AS uid\\s*\\)',a);
+      v_pattern:=format('\m%s\.auth_user_id\s*=\s*\(\s*SELECT\s*\(\s*SELECT auth\.uid\(\) AS uid\s*\) AS uid\s*\)',a);
       if v_new_qual is not null then v_new_qual:=regexp_replace(v_new_qual,v_pattern,v_replacement,'gi'); end if;
       if v_new_check is not null then v_new_check:=regexp_replace(v_new_check,v_pattern,v_replacement,'gi'); end if;
     end loop;
