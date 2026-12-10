@@ -13,6 +13,9 @@ type ChecklistItemRow = {
   item_label: string;
   is_required: boolean;
   display_order: number;
+  misc_fire_equipment_id: string | null;
+  pie_equipment_id: string | null;
+  ground_ladder_id: string | null;
 };
 
 type ChecklistProgressRow = {
@@ -27,7 +30,6 @@ interface ApparatusChecklistPageProps {
   }>;
   searchParams: Promise<{
     returnTo?: string;
-    checkSessionId?: string;
   }>;
 }
 
@@ -36,7 +38,7 @@ export default async function ApparatusChecklistPage({
   searchParams,
 }: ApparatusChecklistPageProps) {
   const { id } = await params;
-  const { returnTo, checkSessionId } = await searchParams;
+  const { returnTo } = await searchParams;
 
   const supabase = await createSupabaseServerClient();
   const currentMember = await getCurrentMember(supabase);
@@ -54,13 +56,13 @@ export default async function ApparatusChecklistPage({
     typeof returnTo === "string" && returnTo.startsWith("/")
       ? returnTo
       : `/apparatus/${id}/daily-check`;
-
-  const sessionId = typeof checkSessionId === "string" ? checkSessionId.trim() : "";
-  const { data: activeSession } = sessionId
+  const returnUrl = new URL(safeReturnTo, "https://redline.invalid");
+  const checkSessionId = returnUrl.searchParams.get("checkSessionId");
+  const { data: activeSession } = checkSessionId
     ? await supabase
         .from("apparatus_check_sessions")
         .select("id")
-        .eq("id", sessionId)
+        .eq("id", checkSessionId)
         .eq("apparatus_id", id)
         .eq("department_id", currentMember.departmentId)
         .eq("member_id", currentMember.id)
@@ -82,7 +84,7 @@ export default async function ApparatusChecklistPage({
       .maybeSingle(),
     supabase
       .from("apparatus_inspection_checklist_items")
-      .select("id, section_name, item_label, is_required, display_order")
+      .select("id, section_name, item_label, is_required, display_order, misc_fire_equipment_id, pie_equipment_id, ground_ladder_id")
       .eq("department_id", currentMember.departmentId)
       .eq("apparatus_id", id)
       .eq("is_active", true)
@@ -94,7 +96,7 @@ export default async function ApparatusChecklistPage({
       .eq("department_id", currentMember.departmentId)
       .eq("apparatus_id", id)
       .eq("member_id", currentMember.id)
-      .eq("session_id", activeSession.id),
+      .eq("session_id", checkSessionId ?? "00000000-0000-0000-0000-000000000000"),
   ]);
 
   const checklistRequired =
@@ -108,6 +110,9 @@ export default async function ApparatusChecklistPage({
     itemLabel: typeof row.item_label === "string" ? row.item_label : "Inspection Item",
     isRequired: row.is_required === true,
     displayOrder: typeof row.display_order === "number" ? row.display_order : 0,
+    miscFireEquipmentId: row.misc_fire_equipment_id,
+    pieEquipmentId: row.pie_equipment_id,
+    groundLadderId: row.ground_ladder_id,
   }));
 
   const progressRows = ((checklistProgressRows ?? []) as ChecklistProgressRow[]).map((row) => ({
@@ -136,7 +141,7 @@ export default async function ApparatusChecklistPage({
               : "Apparatus"
           }
           currentMemberId={currentMember.id}
-          checkSessionId={activeSession.id}
+          checkSessionId={checkSessionId ?? ""}
           checklistRequired={checklistRequired}
           returnTo={safeReturnTo}
           items={items}

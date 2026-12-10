@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase-server";
 type CreateSupplyPayload = {
   itemName?: unknown;
   manufacturer?: unknown;
+  referenceNumber?: unknown;
   itemCategory?: unknown;
   unitOfMeasure?: unknown;
   customUnitOfMeasure?: unknown;
@@ -115,7 +116,7 @@ export async function GET() {
     const { data, error } = await supabase
       .from("ems_supply_items")
       .select(
-        "id, item_name, manufacturer, item_category, unit_of_measure, custom_unit_of_measure, quantity_on_hand, reorder_threshold, critical_threshold, target_quantity, location, notes, status, qr_identifier, created_at, updated_at",
+        "id, item_name, manufacturer, reference_number, item_category, unit_of_measure, custom_unit_of_measure, quantity_on_hand, reorder_threshold, critical_threshold, target_quantity, location, notes, status, qr_identifier, created_at, updated_at",
       )
       .eq("department_id", currentMember.departmentId)
       .order("status", { ascending: true })
@@ -125,7 +126,29 @@ export async function GET() {
       return jsonResponse({ ok: false, error: error.message || "Unable to load EMS supplies." }, 400);
     }
 
-    return jsonResponse({ ok: true, rows: data ?? [] });
+    const { data: department } = await supabase.from("departments")
+      .select("ems_expiration_tracking_enabled").eq("id", currentMember.departmentId).maybeSingle();
+    let rows = data ?? [];
+    if (department?.ems_expiration_tracking_enabled === true && rows.length) {
+      const { data: datedStock, error: datesError } = await supabase.from("ems_supply_batches")
+        .select("supply_item_id, expiration_date, quantity_remaining")
+        .eq("department_id", currentMember.departmentId)
+        .gt("quantity_remaining", 0)
+        .not("expiration_date", "is", null)
+        .order("expiration_date", { ascending: true });
+      if (datesError) {
+        return jsonResponse({ ok: false, error: "Unable to load EMS supply expiration dates." }, 400);
+      }
+      const nearestBySupply = new Map<string, string>();
+      for (const stock of datedStock ?? []) {
+        if (!nearestBySupply.has(stock.supply_item_id)) nearestBySupply.set(stock.supply_item_id, stock.expiration_date);
+      }
+      rows = rows.map((row) => ({ ...row, nearest_expiration_date: nearestBySupply.get(row.id) ?? null }));
+    } else {
+      rows = rows.map((row) => ({ ...row, nearest_expiration_date: null }));
+    }
+
+    return jsonResponse({ ok: true, rows });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load EMS supplies.";
     return jsonResponse({ ok: false, error: message }, 400);
@@ -155,6 +178,7 @@ export async function POST(request: Request) {
 
     const itemName = asTrimmedString(payload.itemName);
     const manufacturer = asTrimmedString(payload.manufacturer).slice(0, 120) || null;
+    const referenceNumber = asTrimmedString(payload.referenceNumber).slice(0, 120) || null;
     const unitOfMeasureRaw = asTrimmedString(payload.unitOfMeasure).toLowerCase() as AllowedUnit;
     const customUnitOfMeasure = asTrimmedString(payload.customUnitOfMeasure) || null;
     const location = asTrimmedString(payload.location) || null;
@@ -197,6 +221,7 @@ export async function POST(request: Request) {
         department_id: currentMember.departmentId,
         item_name: itemName,
         manufacturer,
+        reference_number: referenceNumber,
         item_category: null,
         unit_of_measure: unitOfMeasureRaw,
         custom_unit_of_measure: unitOfMeasureRaw === "custom" ? customUnitOfMeasure : null,

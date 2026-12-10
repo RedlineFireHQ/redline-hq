@@ -58,9 +58,7 @@ export default async function ApparatusPage() {
   const supabase = await createSupabaseServerClient();
   const currentMember = await getCurrentMember(supabase);
 
-  // Reaching the Apparatus landing page means the member has exited any
-  // unfinished daily check. Close only this member's active sessions and
-  // remove only the checklist drafts attached to those sessions.
+  // Abandon unfinished checks when the member returns to the apparatus landing page.
   if (currentMember?.departmentId) {
     const { data: unfinishedSessions, error: sessionLookupError } = await supabase
       .from("apparatus_check_sessions")
@@ -108,9 +106,12 @@ export default async function ApparatusPage() {
         .maybeSingle()
     : { data: null };
 
-  const apparatusData = await getApparatus(supabase);
+  // Never load the global apparatus list into a department page.
+  const apparatusData = currentMember?.departmentId
+    ? await getApparatus(supabase, currentMember.departmentId)
+    : [];
   const apparatusIds = apparatusData.map((unit) => String(unit.id));
-  const openDeficiencyCountByApparatusId = await getOpenDeficiencyCountsByApparatusIds(apparatusIds);
+  const openDeficiencyCountByApparatusId = await getOpenDeficiencyCountsByApparatusIds(apparatusIds, supabase);
   const readinessRows = await getApparatusReadinessList(currentMember?.departmentId ?? null, supabase);
   const readinessByApparatusId = readinessRows.reduce<Record<string, (typeof readinessRows)[number]["readiness"]>>(
     (accumulator, row) => {

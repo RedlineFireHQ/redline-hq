@@ -174,33 +174,30 @@ function formatActivityLabel(activityAt: string | null) {
 }
 
 export default function AlertsPanel() {
-  const { member } = useAuth();
-  const departmentId = typeof member?.department_id === "string" ? member.department_id : "";
+  const { department } = useAuth();
+  const departmentId = typeof department?.id === "string" ? department.id : "";
 
   const [rows, setRows] = useState<DeficiencyRow[]>([]);
   const [activityById, setActivityById] = useState<Map<string, string | null>>(new Map());
   const [activeStatusIds, setActiveStatusIds] = useState<Set<string>>(new Set());
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadedDepartmentId, setLoadedDepartmentId] = useState("");
+  const isLoading = Boolean(departmentId) && loadedDepartmentId !== departmentId;
 
   useEffect(() => {
     let isMounted = true;
 
-    async function loadDeficiencies() {
-      if (!departmentId) {
-        if (isMounted) {
-          setRows([]);
-          setActivityById(new Map());
-          setActiveStatusIds(new Set());
-          setIsLoading(false);
-        }
-        return;
-      }
+    if (!departmentId) {
+      return () => {
+        isMounted = false;
+      };
+    }
 
+    async function loadDeficiencies() {
       const [deficienciesResult, statusesResult] = await Promise.all([
         supabase
           .from("deficiencies")
           .select(
-            "id, department_id, deficiency_number, description, reported_at, created_at, status_code:status, status:deficiency_statuses!fk_deficiencies_status(name), priority:deficiency_priorities!fk_deficiencies_priority(name), apparatus:apparatus!fk_deficiencies_apparatus(name), fire_hose:fire_hose_id(inventory_number), scba_cylinder:scba_cylinder_id(cylinder_number), scba_pack:scba_pack_id(pack_number), pie_equipment:pie_equipment_id(equipment_number), ems_equipment:ems_equipment!deficiencies_ems_equipment_id_fkey(equipment_name), ppe_item:ppe_items!deficiencies_ppe_item_id_fkey(item_name), rope_item:rope_item_id(rope_name, rope_identifier), fire_extinguisher:fire_extinguisher_id(extinguisher_number, extinguisher_type), misc_fire_equipment:misc_fire_equipment_id(equipment_name, asset_number)"
+            "id, deficiency_number, description, reported_at, created_at, status_code:status, status:deficiency_statuses!fk_deficiencies_status(name), priority:deficiency_priorities!fk_deficiencies_priority(name), apparatus:apparatus!fk_deficiencies_apparatus(name), fire_hose:fire_hose_id(inventory_number), scba_cylinder:scba_cylinder_id(cylinder_number), scba_pack:scba_pack_id(pack_number), pie_equipment:pie_equipment_id(equipment_number), ems_equipment:ems_equipment_id(equipment_name), ppe_item:ppe_item_id(item_name), rope_item:rope_item_id(rope_name, rope_identifier), fire_extinguisher:fire_extinguisher_id(extinguisher_number, extinguisher_type), misc_fire_equipment:misc_fire_equipment_id(equipment_name, asset_number)"
           )
           .eq("department_id", departmentId),
         supabase
@@ -226,7 +223,7 @@ export default function AlertsPanel() {
           setRows([]);
           setActivityById(new Map());
           setActiveStatusIds(nextActiveStatusIds);
-          setIsLoading(false);
+          setLoadedDepartmentId(departmentId);
         }
         return;
       }
@@ -289,7 +286,7 @@ export default function AlertsPanel() {
         setRows(deficiencyRows);
         setActivityById(nextActivityById);
         setActiveStatusIds(nextActiveStatusIds);
-        setIsLoading(false);
+        setLoadedDepartmentId(departmentId);
       }
     }
 
@@ -301,6 +298,10 @@ export default function AlertsPanel() {
   }, [departmentId]);
 
   const activeRows = useMemo(() => {
+    if (!departmentId || loadedDepartmentId !== departmentId) {
+      return [];
+    }
+
     return rows.filter((row) => {
       if (row.status_code && activeStatusIds.has(row.status_code)) {
         return true;
@@ -309,7 +310,7 @@ export default function AlertsPanel() {
       const normalizedStatusName = getStatusName(row).toLowerCase();
       return normalizedStatusName === "open" || normalizedStatusName === "in progress";
     });
-  }, [activeStatusIds, rows]);
+  }, [activeStatusIds, departmentId, loadedDepartmentId, rows]);
 
   const recentActiveRows = useMemo(() => {
     const copy = [...activeRows];

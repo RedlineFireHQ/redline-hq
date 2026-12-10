@@ -1,10 +1,19 @@
 "use client";
 
+function shouldHideMarkAllPass(apparatusName: string) {
+  const normalizedName = apparatusName
+    .trim()
+    .toLowerCase()
+    .replace(/^(unit|engine|truck|tanker|rescue)\s*#?\s*/, "")
+    .replace(/\s+/g, " ");
+  return new Set(["114", "115", "116", "117", "120", "121", "130", "131", "135", "140", "142", "145", "rofd ranger"]).has(normalizedName);
+}
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import DiscardApparatusCheckButton from "@/components/apparatus/DiscardApparatusCheckButton";
+import GeneratorLogFields from "@/components/apparatus/GeneratorLogFields";
 import type { ApparatusChecklistResultStatus } from "@/lib/apparatus/checklist";
 
 type ChecklistItem = {
@@ -13,11 +22,15 @@ type ChecklistItem = {
   itemLabel: string;
   isRequired: boolean;
   displayOrder: number;
+  miscFireEquipmentId: string | null;
+  pieEquipmentId: string | null;
+  groundLadderId: string | null;
 };
 
 type ProgressRow = {
   checklistItemId: string;
   status: ApparatusChecklistResultStatus;
+  note: string | null;
 };
 
 type Option = { id: string; name: string };
@@ -83,11 +96,28 @@ export default function MobileApparatusCheck({
   memberLookupError,
 }: MobileApparatusCheckProps) {
   const router = useRouter();
+  // Match Red Oak units whether the database stores "135" or a display name such as "Engine 135".
+  const normalizedApparatusName = apparatusName.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  const isRedOakUnit = (unitNames: string[]) => unitNames.some((unit) => {
+    const normalizedUnit = unit.replace(/[^a-z0-9]/g, "");
+    return normalizedApparatusName === normalizedUnit || /^\D*\d+$/.test(normalizedApparatusName) && normalizedApparatusName.endsWith(normalizedUnit);
+  });
+  const isRedOakDepartment = departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97";
+  const hasRedOakCompartmentPass = isRedOakDepartment && isRedOakUnit(["114", "115", "116", "117", "120", "121", "130", "131", "135", "140", "145", "rofd ranger"]);
+  const isRedOakEmsAmbulance = isRedOakDepartment && isRedOakUnit(["114", "115", "116", "117"]);
+  const isRedOakApparatusDeficiencyWorkflow = isRedOakDepartment && isRedOakUnit(["120", "121", "130", "131", "135", "140", "142", "145", "rofd ranger"]);
   const [progress, setProgress] = useState(new Map(initialProgress.map((row) => [row.checklistItemId, row.status])));
+  const previousChecklistSessionRef = useRef(sessionId);
+  useEffect(() => {
+    if (previousChecklistSessionRef.current === sessionId) return;
+    previousChecklistSessionRef.current = sessionId;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProgress(new Map(initialProgress.map((row) => [row.checklistItemId, row.status])));
+  }, [initialProgress, sessionId]);
+  const getItemStatusLabel = (status: ApparatusChecklistResultStatus | undefined) => status === "checked" ? "Pass" : status === "expired" ? "Expired" : status === "missing" ? "Missing" : status === "deficiency" ? "Deficiency" : status === "not_applicable" ? "N/A" : "Tap to Mark";
+  const getNextEmsStatus = (status: ApparatusChecklistResultStatus | undefined): ApparatusChecklistResultStatus => !status || status === "missing" || status === "not_applicable" ? "checked" : status === "checked" ? "expired" : "missing";
   const [selectedResult, setSelectedResult] = useState<string | null>(null);
   const [isChecklistOpen, setIsChecklistOpen] = useState(false);
-  const [bulkPassSnapshot, setBulkPassSnapshot] = useState<Map<string, ApparatusChecklistResultStatus | undefined> | null>(null);
-  const [bulkPassManualEdits, setBulkPassManualEdits] = useState<Set<string>>(new Set());
   const [currentHelpers, setCurrentHelpers] = useState(() => uniqueParticipants(helperParticipants));
   const [locallyAddedHelperIds, setLocallyAddedHelperIds] = useState<Set<string>>(() => new Set());
   const [locallyRemovedHelpers, setLocallyRemovedHelpers] = useState<Participant[]>([]);
@@ -95,6 +125,8 @@ export default function MobileApparatusCheck({
   const [helperError, setHelperError] = useState<string | null>(null);
   const [pendingHelperId, setPendingHelperId] = useState<string | null>(null);
   const [savingItemId, setSavingItemId] = useState<string | null>(null);
+  const [savingSectionName, setSavingSectionName] = useState<string | null>(null);
+  const [isSaturday, setIsSaturday] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDeficiencyOpen, setIsDeficiencyOpen] = useState(false);
   const [deficiencyItem, setDeficiencyItem] = useState<ChecklistItem | null>(null);
@@ -112,15 +144,44 @@ export default function MobileApparatusCheck({
     availableIds: participantIds(availableHelpers),
   });
 
-  const groupedItems = checklistItems.reduce<Map<string, ChecklistItem[]>>((groups, item) => {
-    const section = groups.get(item.sectionName || "General") ?? [];
-    section.push(item);
-    groups.set(item.sectionName || "General", section);
-    return groups;
-  }, new Map());
-  const requiredItems = checklistItems.filter((item) => item.isRequired);
+  const groupedItems = (() => {
+    const groups = checklistItems.reduce<Map<string, ChecklistItem[]>>((result, item) => {
+      const section = result.get(item.sectionName || "General") ?? [];
+      section.push(item);
+      result.set(item.sectionName || "General", section);
+      return result;
+    }, new Map());
+    if (!isRedOakEmsAmbulance) return groups;
+
+    const compartments = new Map<string, ChecklistItem[]>();
+    for (const [sectionName, sectionItems] of groups) {
+      const orderedItems = sectionItems.sort((left, right) => left.displayOrder - right.displayOrder);
+      if (!["Inside", "Jump Kit", "Outside"].includes(sectionName)) {
+        compartments.set(sectionName, orderedItems);
+        continue;
+      }
+      for (let index = 0; index < orderedItems.length; index += 12) {
+        compartments.set(`${sectionName} compartment ${Math.floor(index / 12) + 1}`, orderedItems.slice(index, index + 12));
+      }
+    }
+    const priority = (name: string) =>
+      name.startsWith("Outside") ? 0 : name.startsWith("Inside") ? 1 : name.startsWith("Jump Kit") ? 2 : 3;
+    return new Map(
+      Array.from(compartments.entries())
+        .map(([name, sectionItems], index) => ({ name, sectionItems, index }))
+        .sort((left, right) => priority(left.name) - priority(right.name) || left.index - right.index)
+        .map(({ name, sectionItems }) => [name, sectionItems]),
+    );
+  })();
+  const requiredItems = checklistItems.filter((item) => item.isRequired || (isSaturday && item.sectionName.trim().toLowerCase() === "saturday only"));
   const completedRequired = requiredItems.filter((item) => progress.has(item.id)).length;
   const requiredComplete = !checklistRequired || (requiredItems.length > 0 && completedRequired === requiredItems.length);
+
+  useEffect(() => {
+    const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short" }).format(new Date());
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Initialize the local weekday flag once per mounted inspection.
+    setIsSaturday(weekday === "Sat");
+  }, []);
   const availableMemberOptions = uniqueParticipants([
     ...availableHelpers,
     ...locallyRemovedHelpers,
@@ -129,7 +190,6 @@ export default function MobileApparatusCheck({
     helper.name.toLowerCase().includes(helperSearch.trim().toLowerCase()),
   );
   const returnTo = `/mobile/apparatus-checks/${apparatusId}`;
-
   useEffect(() => {
     if (pendingHelperId) {
       return;
@@ -158,7 +218,7 @@ export default function MobileApparatusCheck({
     syncedParticipantPropsRef.current = nextSignature;
   }, [availableHelpers, helperParticipants, memberId, pendingHelperId, sessionId]);
 
-  async function saveChecklistStatus(item: ChecklistItem, status: ApparatusChecklistResultStatus) {
+  async function saveChecklistStatus(item: ChecklistItem, status: ApparatusChecklistResultStatus, note: string | null = null) {
     setError(null);
     setSavingItemId(item.id);
     const { error: saveError } = await supabase
@@ -168,11 +228,12 @@ export default function MobileApparatusCheck({
           department_id: departmentId,
           apparatus_id: apparatusId,
           member_id: memberId,
+          session_id: sessionId,
           checklist_item_id: item.id,
           status,
-          note: null,
+          note,
         },
-        { onConflict: "department_id,apparatus_id,member_id,checklist_item_id" },
+        { onConflict: "session_id,checklist_item_id" },
       );
     if (saveError) {
       setError(saveError.message || "Unable to save this checklist item.");
@@ -180,112 +241,118 @@ export default function MobileApparatusCheck({
       return;
     }
     setProgress((current) => new Map(current).set(item.id, status));
-    if (bulkPassSnapshot) {
-      setBulkPassManualEdits((current) => new Set(current).add(item.id));
-    }
     setSavingItemId(null);
-    if (status === "deficiency") {
-      setDeficiencyItem(item);
-      setIsDeficiencyOpen(true);
+  }
+
+  async function markSectionPass(sectionName: string, sectionItems: ChecklistItem[]) {
+    if (savingItemId !== null || savingSectionName !== null) return;
+    const applicableItems = sectionItems.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only"));
+    if (applicableItems.length === 0) return;
+    setError(null);
+    setSavingSectionName(sectionName);
+    const alreadyAllPass = applicableItems.every((item) => progress.get(item.id) === "checked");
+    if (alreadyAllPass) {
+      const itemIds = applicableItems.map((item) => item.id);
+      const { error } = await supabase
+        .from("apparatus_inspection_checklist_progress")
+        .delete()
+        .eq("department_id", departmentId)
+        .eq("apparatus_id", apparatusId)
+        .eq("member_id", memberId)
+        .eq("session_id", sessionId ?? "00000000-0000-0000-0000-000000000000")
+        .eq("status", "checked")
+        .in("checklist_item_id", itemIds);
+      if (error) {
+        setError(error.message || `Unable to remove the Pass marks from ${sectionName}. Please retry.`);
+        setSavingSectionName(null);
+        return;
+      }
+      setProgress((current) => {
+        const next = new Map(current);
+        for (const item of applicableItems) {
+          if (next.get(item.id) === "checked") next.delete(item.id);
+        }
+        return next;
+      });
+      setSavingSectionName(null);
+      return;
     }
+    const results = await Promise.all(applicableItems.map((item) => supabase
+      .from("apparatus_inspection_checklist_progress")
+      .upsert({ department_id: departmentId, apparatus_id: apparatusId, member_id: memberId, session_id: sessionId, checklist_item_id: item.id, status: "checked", note: null }, { onConflict: "session_id,checklist_item_id" })));
+    const failed = results.find((result) => result.error);
+    if (failed?.error) {
+      setError(failed.error.message || `Unable to mark ${sectionName} as passed. Please retry.`);
+      setSavingSectionName(null);
+      return;
+    }
+    setProgress((current) => {
+      const next = new Map(current);
+      for (const item of applicableItems) next.set(item.id, "checked");
+      return next;
+    });
+    setSavingSectionName(null);
   }
 
   async function markAllPass() {
+    if (checklistItems.length === 0 || savingItemId !== null || savingSectionName !== null) return;
+    const applicableItems = checklistItems.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only"));
+    if (applicableItems.length === 0) return;
+
     setError(null);
-    const applicableItems = checklistItems;
     setSavingItemId("all");
+    const allAlreadyPass = applicableItems.every((item) => progress.get(item.id) === "checked");
 
-    if (bulkPassSnapshot) {
-      const restoreResults = await Promise.all(
-        applicableItems.map((item) => {
-          if (bulkPassManualEdits.has(item.id)) {
-            return Promise.resolve({ error: null });
-          }
+    if (allAlreadyPass) {
+      const itemIds = applicableItems.map((item) => item.id);
+      const { error } = await supabase
+        .from("apparatus_inspection_checklist_progress")
+        .delete()
+        .eq("department_id", departmentId)
+        .eq("apparatus_id", apparatusId)
+        .eq("member_id", memberId)
+        .eq("status", "checked")
+        .in("checklist_item_id", itemIds);
 
-          const previousStatus = bulkPassSnapshot.get(item.id);
-          if (previousStatus) {
-            return supabase
-              .from("apparatus_inspection_checklist_progress")
-              .upsert(
-                {
-                  department_id: departmentId,
-                  apparatus_id: apparatusId,
-                  member_id: memberId,
-                  checklist_item_id: item.id,
-                  status: previousStatus,
-                  note: null,
-                },
-                { onConflict: "department_id,apparatus_id,member_id,checklist_item_id" },
-              );
-          }
-
-          return supabase
-            .from("apparatus_inspection_checklist_progress")
-            .delete()
-            .eq("department_id", departmentId)
-            .eq("apparatus_id", apparatusId)
-            .eq("member_id", memberId)
-            .eq("checklist_item_id", item.id)
-            .select("checklist_item_id")
-            .then((result) => ({
-              error: result.error ?? (result.data?.length === 1 ? null : new Error("Checklist progress row was not deleted.")),
-            }));
-        }),
-      );
-      const failedRestore = restoreResults.find((result) => result.error);
-      if (failedRestore?.error) {
-        setError(failedRestore.error.message || "Unable to undo Mark All Pass.");
+      if (error) {
+        setError(error.message || "Unable to clear all Pass marks. Please try again.");
       } else {
         setProgress((current) => {
           const next = new Map(current);
-          for (const item of applicableItems) {
-            if (!bulkPassManualEdits.has(item.id)) {
-              const previousStatus = bulkPassSnapshot.get(item.id);
-              if (previousStatus) next.set(item.id, previousStatus);
-              else next.delete(item.id);
-            }
+          for (const itemId of itemIds) {
+            if (next.get(itemId) === "checked") next.delete(itemId);
           }
           return next;
         });
-        setBulkPassSnapshot(null);
-        setBulkPassManualEdits(new Set());
       }
       setSavingItemId(null);
       return;
     }
 
-    const snapshot = new Map<string, ApparatusChecklistResultStatus | undefined>();
-    for (const item of applicableItems) {
-      snapshot.set(item.id, progress.get(item.id));
-    }
-    const results = await Promise.all(
-      applicableItems.map((item) =>
-        supabase
-          .from("apparatus_inspection_checklist_progress")
-          .upsert(
-            {
-              department_id: departmentId,
-              apparatus_id: apparatusId,
-              member_id: memberId,
-              checklist_item_id: item.id,
-              status: "checked",
-              note: null,
-            },
-            { onConflict: "department_id,apparatus_id,member_id,checklist_item_id" },
-          ),
-      ),
-    );
-    const failed = results.find((result) => result.error);
-    if (failed?.error) {
-      setError(failed.error.message || "Unable to mark all checklist items as pass.");
+    const payload = applicableItems.map((item) => ({
+      department_id: departmentId,
+      apparatus_id: apparatusId,
+      member_id: memberId,
+      session_id: sessionId,
+      checklist_item_id: item.id,
+      status: "checked" as const,
+      note: null,
+    }));
+    const { data, error } = await supabase
+      .from("apparatus_inspection_checklist_progress")
+      .upsert(payload, { onConflict: "session_id,checklist_item_id" })
+      .select("checklist_item_id, status");
+
+    if (error) {
+      setError(error.message || "Unable to mark all checklist items as Pass. Please try again.");
+    } else if (!data || data.length !== applicableItems.length) {
+      setError("Not all applicable checklist items were saved. Please try again.");
     } else {
       setProgress((current) => {
         const next = new Map(current);
-        for (const item of applicableItems) next.set(item.id, "checked");
+        for (const row of data) next.set(row.checklist_item_id, row.status as ApparatusChecklistResultStatus);
         return next;
       });
-      setBulkPassSnapshot(snapshot);
-      setBulkPassManualEdits(new Set());
     }
     setSavingItemId(null);
   }
@@ -351,7 +418,7 @@ export default function MobileApparatusCheck({
     let photoPath: string | null = null;
     if (deficiencyPhoto) {
       const safeName = deficiencyPhoto.name.replace(/[^a-zA-Z0-9.-]/g, "_") || "photo.jpg";
-      photoPath = `${deficiencyId}/${Date.now()}-${safeName}`;
+      photoPath = `${departmentId}/${deficiencyId}/${Date.now()}-${safeName}`;
       const { error: uploadError } = await supabase.storage.from("deficiency-photos").upload(photoPath, deficiencyPhoto, { cacheControl: "3600", upsert: false });
       if (uploadError) {
         setError(uploadError.message || "Unable to upload the photo.");
@@ -370,6 +437,10 @@ export default function MobileApparatusCheck({
       description: deficiencyDescription.trim(),
       photo_path: photoPath,
       check_session_id: sessionId,
+      checklist_item_id: deficiencyItem?.id ?? null,
+      misc_fire_equipment_id: deficiencyItem?.miscFireEquipmentId ?? null,
+      pie_equipment_id: deficiencyItem?.pieEquipmentId ?? null,
+      ground_ladder_id: deficiencyItem?.groundLadderId ?? null,
     });
     if (insertError) {
       setError(insertError.message || "Unable to save the deficiency.");
@@ -382,10 +453,11 @@ export default function MobileApparatusCheck({
       event_description: "Deficiency reported during apparatus check.",
       member_id: memberId,
     });
-    setIsDeficiencyOpen(false);
     setDeficiencyDescription("");
     setDeficiencyPhoto(null);
     setIsSavingDeficiency(false);
+    setDeficiencyItem(null);
+    setIsDeficiencyOpen(false);
   }
 
   async function submitCheck() {
@@ -424,13 +496,7 @@ export default function MobileApparatusCheck({
     <main className="min-h-screen bg-[#101010] px-4 pb-8 pt-4 text-white sm:px-8 lg:px-10">
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {sessionId ? (
-              <DiscardApparatusCheckButton sessionId={sessionId} destination="/mobile/apparatus-checks" compact label="Discard Check and Go Back" />
-            ) : (
-              <Link href="/mobile/apparatus-checks" className="inline-flex min-h-12 items-center text-sm font-bold text-white/65">Back to apparatus</Link>
-            )}
-          </div>
+          <Link href="/mobile/apparatus-checks" className="inline-flex min-h-12 items-center text-sm font-bold text-white/65">Back to apparatus</Link>
           <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#ef2b2d]">Operational check</span>
         </div>
 
@@ -447,60 +513,109 @@ export default function MobileApparatusCheck({
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#ef2b2d]">Overall result</p>
           <div className="mt-3 grid gap-3 lg:grid-cols-3">
             {resultOptions.map((option) => (
-              <button key={option.value} type="button" onClick={() => setSelectedResult(option.value)} className={`min-h-16 rounded-xl border p-4 text-left text-sm font-black uppercase leading-5 transition active:scale-[0.99] ${selectedResult === option.value ? option.tone : "border-white/15 bg-white/[0.04] text-white/80"}`}>
+              <button key={option.value} type="button" onClick={() => {
+                setSelectedResult(option.value);
+                if (isRedOakDepartment && option.value === "needs_attention") {
+                  setDeficiencyItem(null);
+                  setIsDeficiencyOpen(true);
+                }
+              }} className={`min-h-16 rounded-xl border p-4 text-left text-sm font-black uppercase leading-5 transition active:scale-[0.99] ${selectedResult === option.value ? option.tone : "border-white/15 bg-white/[0.04] text-white/80"}`}>
                 {option.label}
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => { setDeficiencyItem(null); setIsDeficiencyOpen(true); }} className="mt-4 min-h-12 rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 text-sm font-black uppercase tracking-wide text-amber-100">
-            Document a deficiency
-          </button>
         </section>
 
-        {checklistRequired ? (
-          <section className="mt-5 rounded-2xl border border-white/10 bg-[#1b1b1b] p-4 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#ef2b2d]">Required checklist</p>
-                <h2 className="mt-1 text-2xl font-black">{completedRequired}/{requiredItems.length} required complete</h2>
-              </div>
-              <button type="button" onClick={() => setIsChecklistOpen((current) => !current)} className="min-h-14 rounded-xl bg-white px-5 text-sm font-black uppercase tracking-wide text-black">
-                {isChecklistOpen ? "Close Checklist" : "Open Checklist"}
-              </button>
+        <section className="mt-5 rounded-2xl border border-white/10 bg-[#1b1b1b] p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#ef2b2d]">Inspection checklist</p>
+              <h2 className="mt-1 text-2xl font-black">
+                {checklistRequired
+                  ? `${completedRequired}/${requiredItems.length} required complete`
+                  : `${checklistItems.filter((item) => progress.has(item.id)).length}/${checklistItems.length} items reviewed`}
+              </h2>
+              {!checklistRequired ? <p className="mt-1 text-xs text-white/55">Optional checklist — available to review, but does not block submission.</p> : null}
             </div>
-            {!requiredComplete ? <p className="mt-3 text-sm font-semibold text-amber-200">Complete every required item before submitting.</p> : null}
-          </section>
-        ) : null}
+            <button type="button" onClick={() => setIsChecklistOpen((current) => !current)} className="min-h-14 rounded-xl bg-white px-5 text-sm font-black uppercase tracking-wide text-black">
+              {isChecklistOpen ? "Close Checklist" : "Review Items"}
+            </button>
+          </div>
+          <div className="mt-3 rounded-xl border border-red-400/20 bg-red-500/[0.06] px-3 py-3 text-sm leading-relaxed text-white/75">
+            <p className="font-black text-white">Inspection acknowledgment</p>
+            <p className="mt-1">By marking the checklist items as Pass, you confirm that the apparatus and its listed equipment have been inspected and are in proper working condition and at appropriate operating levels. This includes oil and other fluid levels, fuel, warning and emergency lights, tires, portable equipment, water tanks, SCBA equipment, hose beds, and aerial equipment where applicable. Document any item that is not in proper condition as a deficiency.</p>
+          </div>
+          {checklistRequired && !requiredComplete ? <p className="mt-3 text-sm font-semibold text-amber-200">Complete every required item before submitting.</p> : null}
+        </section>
 
-        {checklistRequired && isChecklistOpen ? (
-          <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        {isChecklistOpen ? (
+          <div className="mt-3 grid gap-3 lg:grid-cols-2">
+            {!shouldHideMarkAllPass(apparatusName) ? (
             <div className="lg:col-span-2 flex justify-end">
-              <button type="button" disabled={savingItemId !== null || checklistItems.length === 0} onClick={() => void markAllPass()} className="min-h-12 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-4 text-xs font-black uppercase tracking-wide text-emerald-100 disabled:opacity-50">
-                {bulkPassSnapshot ? "Undo Mark All Pass" : "Mark All Pass"}
+              <button type="button" disabled={savingItemId !== null || checklistItems.length === 0} onClick={markAllPass} className="min-h-12 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-4 text-xs font-black uppercase tracking-wide text-emerald-100 disabled:opacity-50">
+                {checklistItems.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only")).length > 0 && checklistItems.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only")).every((item) => progress.get(item.id) === "checked") ? "Clear All Pass" : "Mark All Pass"}
               </button>
             </div>
+            ) : null}
           {Array.from(groupedItems.entries()).map(([section, items]) => (
-            <section key={section} className="rounded-2xl border border-white/10 bg-[#1b1b1b] p-4 sm:p-5">
-              <h2 className="text-xl font-black">{section}</h2>
-              <div className="mt-4 space-y-3">
+            <section key={section} className="rounded-xl border border-white/10 bg-[#1b1b1b] p-2 sm:p-3">
+              <div className="flex items-center justify-between gap-2">{!isRedOakEmsAmbulance ? <h2 className="text-base font-black sm:text-lg">{section}</h2> : <h2 className="text-base font-black uppercase tracking-wide sm:text-lg">{section.replace(" compartment", "")}</h2>}{hasRedOakCompartmentPass ? (<button type="button" disabled={savingItemId !== null || savingSectionName !== null || items.every((item) => item.itemLabel.trim().toLowerCase() === "generator log" || (!isSaturday && item.sectionName.trim().toLowerCase() === "saturday only"))} onClick={() => void markSectionPass(section, items)} className="min-h-10 shrink-0 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 text-[10px] font-black uppercase tracking-wide text-emerald-100 disabled:opacity-50">{savingSectionName === section ? "Saving..." : items.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only")).length > 0 && items.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only")).every((item) => progress.get(item.id) === "checked") ? "Remove Pass" : isRedOakEmsAmbulance ? "Pass All Compartment" : "Pass Compartment"}</button>) : null}</div>
+              <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-3">
                 {items.sort((left, right) => left.displayOrder - right.displayOrder).map((item) => {
-                  const currentStatus = progress.get(item.id);
+                  const saturdayOnly = item.sectionName.trim().toLowerCase() === "saturday only";
+                  const currentStatus = saturdayOnly && !isSaturday ? "not_applicable" : progress.get(item.id);
                   return (
-                    <article key={item.id} className="rounded-xl border border-white/10 bg-[#101010] p-4">
-                      <div className="flex items-start justify-between gap-3">
+                    <article key={item.id} className="min-w-0 rounded-lg border border-white/10 bg-[#101010] p-2">
+                      <div className="flex min-w-0 items-start justify-between gap-1.5">
                         <div>
-                          <p className="text-base font-bold leading-6">{item.itemLabel}</p>
-                          {item.isRequired ? <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.15em] text-white/45">Required</p> : null}
+                          <p className="min-w-0 break-words text-xs font-bold leading-snug sm:text-sm">{item.itemLabel}</p>
+                          {item.isRequired ? <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-white/45">Required</p> : null}
                         </div>
-                        <span className="text-xs font-bold uppercase text-white/45">{currentStatus === "checked" ? "Pass" : currentStatus === "deficiency" ? "Deficiency" : currentStatus === "not_applicable" ? "N/A" : "Open"}</span>
+                        <span className="shrink-0 text-[10px] font-bold uppercase text-white/45">{isRedOakEmsAmbulance ? getItemStatusLabel(currentStatus) : currentStatus === "checked" ? "Pass" : currentStatus === "deficiency" ? "Deficiency" : currentStatus === "missing" ? "Missing" : currentStatus === "not_applicable" ? "N/A" : "Open"}</span>
                       </div>
-                      <div className="mt-3 grid grid-cols-3 gap-2">
-                        {statusOptions.map((option) => (
-                          <button key={option.value} type="button" disabled={savingItemId === item.id} onClick={() => void saveChecklistStatus(item, option.value)} className={`min-h-14 rounded-lg border px-2 text-[11px] font-black leading-tight tracking-wide transition active:scale-[0.98] ${currentStatus === option.value ? option.tone : "border-white/15 bg-white/[0.04] text-white/75"}`}>
-                            {option.label}
-                          </button>
-                        ))}
-                      </div>
+                      {item.itemLabel.trim().toLowerCase() === "generator log" && apparatusName.trim().toLowerCase() === "station generator" ? (
+                        <GeneratorLogFields
+                          initialNote={initialProgress.find((row) => row.checklistItemId === item.id)?.note ?? null}
+                          saving={savingItemId === item.id}
+                          onSave={(note) => void saveChecklistStatus(item, "checked", note)}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={savingItemId !== null || savingSectionName !== null || (saturdayOnly && !isSaturday)}
+                          aria-label={`${item.itemLabel}: ${isRedOakEmsAmbulance ? getItemStatusLabel(currentStatus) : currentStatus === "checked" ? "Pass" : currentStatus === "deficiency" ? "Deficiency" : currentStatus === "missing" ? "Missing" : currentStatus === "not_applicable" ? "Not applicable" : "Not marked"}. Tap to change status.`}
+                          onClick={() => {
+                            const nextStatus: ApparatusChecklistResultStatus = isRedOakEmsAmbulance
+                              ? getNextEmsStatus(currentStatus)
+                              : !currentStatus || currentStatus === "not_applicable"
+                                ? "checked"
+                                : currentStatus === "checked"
+                                  ? "deficiency"
+                                  : isRedOakApparatusDeficiencyWorkflow && currentStatus === "deficiency"
+                                    ? "missing"
+                                    : isRedOakApparatusDeficiencyWorkflow && currentStatus === "missing"
+                                      ? "checked"
+                                      : currentStatus === "deficiency" ? "not_applicable" : "checked";
+                            void saveChecklistStatus(item, nextStatus);
+                          }}
+                          className={`mt-2 min-h-9 w-full rounded-lg border px-1.5 py-1 text-[10px] font-black uppercase leading-tight tracking-wide transition active:scale-[0.99] disabled:opacity-60 sm:px-2 sm:text-xs ${
+                            currentStatus === "checked"
+                              ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-100"
+                              : currentStatus === "expired"
+                                ? "border-red-400/60 bg-red-500/20 text-red-100"
+                                : currentStatus === "missing"
+                                  ? "border-amber-400/60 bg-amber-500/20 text-amber-100"
+                                  : currentStatus === "deficiency"
+                                    ? "border-amber-400/60 bg-amber-500/20 text-amber-100"
+                                    : currentStatus === "not_applicable"
+                                      ? "border-sky-400/60 bg-sky-500/20 text-sky-100"
+                                      : "border-white/15 bg-white/[0.04] text-white/75"
+                          }`}
+                        >
+                          {isRedOakEmsAmbulance ? getItemStatusLabel(currentStatus) : currentStatus === "checked" ? "Pass" : currentStatus === "deficiency" ? "Deficiency" : currentStatus === "missing" ? "Missing" : currentStatus === "not_applicable" ? "Not Applicable" : "Tap to Mark"}
+                          {" · Tap to Change"}
+                        </button>
+                      )}
                     </article>
                   );
                 })}
@@ -547,9 +662,11 @@ export default function MobileApparatusCheck({
       <div className="mt-5 border-t border-white/10 bg-[#111]/95 p-3 backdrop-blur sm:px-8">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
           <p className="hidden text-sm font-semibold text-white/65 sm:block">{selectedResult ? "Ready to submit when the check is complete." : "Select the overall result."}</p>
-          <button type="button" disabled={!selectedResult || !requiredComplete || isSubmitting} onClick={() => setIsConfirmOpen(true)} className="min-h-14 w-full rounded-xl bg-[#ef2b2d] px-5 text-base font-black uppercase tracking-wide text-white disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/40 sm:ml-auto sm:w-auto sm:min-w-64">
-            {isSubmitting ? "Submitting..." : "Complete Check"}
-          </button>
+          <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
+            <button type="button" disabled={!selectedResult || !requiredComplete || isSubmitting} onClick={() => setIsConfirmOpen(true)} className="min-h-14 flex-1 rounded-xl bg-[#ef2b2d] px-5 text-sm font-black uppercase tracking-wide text-white disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/40 sm:flex-none sm:min-w-64">
+              {isSubmitting ? "Submitting..." : "Complete Check"}
+            </button>
+          </div>
         </div>
       </div>
 

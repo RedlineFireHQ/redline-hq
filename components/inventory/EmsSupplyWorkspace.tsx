@@ -18,6 +18,7 @@ export type EmsSupplyItemRow = {
   id: string;
   item_name: string;
   manufacturer: string | null;
+  reference_number: string | null;
   item_category: string | null;
   unit_of_measure: string;
   custom_unit_of_measure: string | null;
@@ -31,6 +32,7 @@ export type EmsSupplyItemRow = {
   qr_identifier: string;
   created_at: string;
   updated_at: string;
+  nearest_expiration_date?: string | null;
 };
 
 type RecentActivityRow = {
@@ -49,6 +51,7 @@ type RecentActivityRow = {
 type EmsSupplyDetailResponse = {
   item: EmsSupplyItemRow;
   recentActivity: RecentActivityRow[];
+  expirationEntries?: Array<{ id: string; expiration_date: string; quantity_remaining: number; quantity_received: number }>;
 };
 
 type WorkspaceProps = {
@@ -57,6 +60,7 @@ type WorkspaceProps = {
   apparatusOptions: Array<{ id: string; name: string }>;
   canManageSupplies: boolean;
   initialRows: EmsSupplyItemRow[];
+  showDrugBoxLog?: boolean;
   initialError?: string | null;
 };
 
@@ -66,6 +70,7 @@ type QuantityActionState = {
   quantity: string;
   reason: string;
   notes: string;
+  expirationDate: string;
 };
 
 function formatNumber(value: number | null | undefined) {
@@ -233,6 +238,7 @@ function toFormValues(row: EmsSupplyItemRow): EmsSupplyFormValues {
   return {
     itemName: row.item_name,
     manufacturer: row.manufacturer ?? "",
+    referenceNumber: row.reference_number ?? "",
     itemCategory: row.item_category ?? "",
     unitOfMeasure: row.unit_of_measure as EmsSupplyUnitOptionValue,
     customUnitOfMeasure: row.custom_unit_of_measure ?? "",
@@ -333,6 +339,14 @@ function TransactionActionModal({
             />
           </label>
 
+          {state.mode === "restock" ? (
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-300">Expiration Date</span>
+              <input type="date" value={state.expirationDate} onChange={(event) => onChange({ expirationDate: event.target.value })} className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white focus:border-red-500/50 focus:outline-none" />
+              <span className="mt-1 block text-xs text-neutral-500">Enter the date printed on the supplies. Leave blank if the item does not expire.</span>
+            </label>
+          ) : null}
+
           {state.mode === "adjust" ? (
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-neutral-300">
@@ -388,6 +402,7 @@ export default function EmsSupplyWorkspace({
   apparatusOptions,
   canManageSupplies,
   initialRows,
+  showDrugBoxLog = false,
   initialError = null,
 }: WorkspaceProps) {
   const [hasInitialLoadError, setHasInitialLoadError] = useState(Boolean(initialError));
@@ -397,6 +412,7 @@ export default function EmsSupplyWorkspace({
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<EmsSupplyItemRow | null>(null);
   const [recentActivity, setRecentActivity] = useState<RecentActivityRow[]>([]);
+  const [expirationEntries, setExpirationEntries] = useState<Array<{ id: string; expiration_date: string; quantity_remaining: number; quantity_received: number }>>([]);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -411,6 +427,7 @@ export default function EmsSupplyWorkspace({
     quantity: "",
     reason: "",
     notes: "",
+    expirationDate: "",
   });
   const [isActionSaving, setIsActionSaving] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -458,7 +475,7 @@ export default function EmsSupplyWorkspace({
         return true;
       }
 
-      const haystack = [row.item_name, row.item_category, row.location]
+      const haystack = [row.item_name, row.manufacturer, row.reference_number, row.item_category, row.location]
         .map((value) => (typeof value === "string" ? value.toLowerCase() : ""))
         .join(" ");
 
@@ -567,6 +584,7 @@ export default function EmsSupplyWorkspace({
     setSelectedItemId(itemId);
     setSelectedItem(null);
     setRecentActivity([]);
+    setExpirationEntries([]);
     setDetailError(null);
 
     try {
@@ -587,6 +605,7 @@ export default function EmsSupplyWorkspace({
 
       setSelectedItem(payload.item);
       setRecentActivity(Array.isArray(payload.recentActivity) ? payload.recentActivity : []);
+      setExpirationEntries(Array.isArray(payload.expirationEntries) ? payload.expirationEntries : []);
       setDetailError(null);
     } catch {
       setToastMessage("Unable to load supply detail.");
@@ -622,6 +641,7 @@ export default function EmsSupplyWorkspace({
     const payload = {
       itemName: values.itemName,
       manufacturer: values.manufacturer,
+      referenceNumber: values.referenceNumber,
       unitOfMeasure: values.unitOfMeasure,
       customUnitOfMeasure: values.customUnitOfMeasure,
       reorderThreshold: values.reorderThreshold,
@@ -692,6 +712,7 @@ export default function EmsSupplyWorkspace({
         body: JSON.stringify({
           itemName: selectedItem.item_name,
           manufacturer: selectedItem.manufacturer ?? "",
+          referenceNumber: selectedItem.reference_number ?? "",
           unitOfMeasure: selectedItem.unit_of_measure,
           customUnitOfMeasure: selectedItem.custom_unit_of_measure,
           reorderThreshold: selectedItem.reorder_threshold,
@@ -773,6 +794,7 @@ export default function EmsSupplyWorkspace({
       quantity: "",
       reason: "",
       notes: "",
+      expirationDate: "",
     });
   };
 
@@ -820,6 +842,7 @@ export default function EmsSupplyWorkspace({
                 {
                   supplyItemId: selectedItem.id,
                   quantity,
+                  expirationDate: actionState.expirationDate || null,
                 },
               ],
               destinationType: "SupplyRoom",
@@ -964,7 +987,8 @@ export default function EmsSupplyWorkspace({
         </p>
       </div>
 
-      <EmsInventorySwitch activeView="supplies" />
+      <EmsInventorySwitch activeView="supplies" showDrugBoxLog={showDrugBoxLog} />
+      
 
       <section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-5">
         {hasInitialLoadError ? (
@@ -1141,6 +1165,7 @@ export default function EmsSupplyWorkspace({
                     "Stock Status",
                     "Reorder Threshold",
                     "Location",
+                    "Nearest Expiration",
                     "Action",
                   ].map((label) => (
                     <th
@@ -1157,7 +1182,7 @@ export default function EmsSupplyWorkspace({
               <tbody>
                 {filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="border-b border-white/5 px-4 py-10 text-center">
+                    <td colSpan={8} className="border-b border-white/5 px-4 py-10 text-center">
                       <p className="text-lg font-bold text-white">No Supplies Found</p>
                       <p className="mt-1 text-sm text-neutral-400">
                         No supply items currently match this search or filter.
@@ -1192,6 +1217,9 @@ export default function EmsSupplyWorkspace({
                         </td>
                         <td className="border-b border-white/5 px-4 py-3 text-sm text-neutral-200">
                           {row.location || "-"}
+                        </td>
+                        <td className="border-b border-white/5 px-4 py-3 text-sm text-neutral-200">
+                          {row.nearest_expiration_date ? new Date(`${row.nearest_expiration_date}T00:00:00`).toLocaleDateString() : "—"}
                         </td>
                         <td className="border-b border-white/5 px-4 py-3 text-sm text-neutral-200">
                           <button
@@ -1283,6 +1311,14 @@ export default function EmsSupplyWorkspace({
                     </p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-[#1b1b1b] p-4">
+                    <p className="text-xs uppercase tracking-[0.14em] text-neutral-500">Manufacturer</p>
+                    <p className="mt-2 text-sm font-semibold text-white">{selectedItem.manufacturer || "-"}</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-[#1b1b1b] p-4">
+                    <p className="text-xs uppercase tracking-[0.14em] text-neutral-500">Reference Number</p>
+                    <p className="mt-2 break-all text-sm font-semibold text-white">{selectedItem.reference_number || "-"}</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-[#1b1b1b] p-4">
                     <p className="text-xs uppercase tracking-[0.14em] text-neutral-500">Location</p>
                     <p className="mt-2 text-sm font-semibold text-white">{selectedItem.location || "-"}</p>
                   </div>
@@ -1359,6 +1395,22 @@ export default function EmsSupplyWorkspace({
                   </button>
                 </div>
 
+                {expirationEntries.length > 0 ? (
+                  <section className="mt-6 rounded-2xl border border-neutral-800 bg-[#242424] p-5">
+                    <h3 className="text-lg font-bold text-white">Expiration Dates</h3>
+                    <p className="mt-1 text-xs text-neutral-500">All recorded expiration dates for this supply, including older stock.</p>
+                    <div className="mt-4 space-y-2">
+                      {expirationEntries.map((entry) => {
+                        const expired = entry.expiration_date < new Date().toISOString().slice(0, 10) && entry.quantity_remaining > 0;
+                        return <div key={entry.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2 ${expired ? "border-red-500/40 bg-red-950/20" : "border-white/10 bg-[#1b1b1b]"}`}>
+                          <div><p className={`text-sm font-semibold ${expired ? "text-red-200" : "text-white"}`}>{new Date(`${entry.expiration_date}T00:00:00`).toLocaleDateString()}</p><p className="text-xs text-neutral-500">Received {formatNumber(entry.quantity_received)} · Remaining {formatNumber(entry.quantity_remaining)}</p></div>
+                          {expired ? <span className="text-xs font-bold uppercase text-red-300">Expired</span> : null}
+                        </div>;
+                      })}
+                    </div>
+                  </section>
+                ) : null}
+
                 <section className="mt-6 rounded-2xl border border-neutral-800 bg-[#242424] p-5">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white">Recent Activity</h3>
@@ -1430,7 +1482,7 @@ export default function EmsSupplyWorkspace({
         onClose={() => setIsCheckoutOpen(false)}
         onSubmit={submitCheckout}
       />
-      {canManageSupplies && isQrDialogOpen && selectedItem ? <QrLabelDialog title={selectedItem.item_name} subtitle={selectedItem.manufacturer} value={selectedItem.qr_identifier} onClose={() => setIsQrDialogOpen(false)} /> : null}
+      {canManageSupplies && isQrDialogOpen && selectedItem ? <QrLabelDialog title={selectedItem.item_name} subtitle={[selectedItem.manufacturer, selectedItem.reference_number].filter(Boolean).join(" · ")} value={selectedItem.qr_identifier} onClose={() => setIsQrDialogOpen(false)} /> : null}
     </div>
   );
 }

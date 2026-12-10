@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EMS_CORE_TOPICS, type EmsCoreTopicCode } from "@/lib/ems/requirements";
-import { isEmsCategoryName } from "@/lib/training/is-ems-category";
 import { triggerEmsAllocationRecalculationForMembers } from "@/lib/ems/recalculate-client";
 import { supabase } from "@/lib/supabase";
 import { buildOutsideSubmissionNotes } from "@/lib/training/outside-submission-notes";
+import TrainingEventIsoFields, { type IsoTrainingFacilityOption, type IsoPrePlanOption } from "@/components/training/TrainingEventIsoFields";
+import { facilityQualifiesForIso } from "@/lib/training/iso-training";
 
-type Category = { id: string; name: string; active: boolean };
+type Category = { id: string; name: string; active: boolean; system_key: string | null; compliance_bucket: string | null };
 type EmsCourse = { id: string; course_name: string; active: boolean };
 type Member = {
   id: string;
@@ -59,12 +60,16 @@ export default function MobileTrainingForm({
   categories,
   emsCourses,
   members,
+  facilities,
+  prePlans,
 }: {
   departmentId: string;
   memberId: string;
   categories: Category[];
   emsCourses: EmsCourse[];
   members: Member[];
+  facilities: IsoTrainingFacilityOption[];
+  prePlans: IsoPrePlanOption[];
 }) {
   const router = useRouter();
   const evidenceRef = useRef<HTMLInputElement | null>(null);
@@ -81,6 +86,10 @@ export default function MobileTrainingForm({
   const [emsTopic, setEmsTopic] = useState<EmsCoreTopicCode>("other");
   const [emsCourseId, setEmsCourseId] = useState("");
   const [emsNeedsReview, setEmsNeedsReview] = useState(false);
+  const [isoClassifications, setIsoClassifications] = useState<string[]>([]);
+  const [isoFacilityId, setIsoFacilityId] = useState("");
+  const [isoPrePlanId, setIsoPrePlanId] = useState("");
+  const [isoDriverOperatorTrainingType, setIsoDriverOperatorTrainingType] = useState("");
   const [evidence, setEvidence] = useState<File | null>(null);
   const [openDetails, setOpenDetails] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,12 +98,11 @@ export default function MobileTrainingForm({
   const [participants, setParticipants] = useState<string[]>([memberId]);
   const [participantSearch, setParticipantSearch] = useState("");
   const activeCategories = useMemo(
-    () => categories.filter((category) => category.active),
+    () => categories.filter((category) => category.active && category.name.trim().toLowerCase() !== "fire suppression"),
     [categories],
   );
-  const isEms = isEmsCategoryName(
-    activeCategories.find((category) => category.id === categoryId)?.name,
-  );
+  const selectedCategory = activeCategories.find((category) => category.id === categoryId);
+  const isEms = selectedCategory?.system_key === "ems_continuing_education" || selectedCategory?.compliance_bucket === "ems_ce" || selectedCategory?.name.trim().toLowerCase() === "ems";
   const visibleMembers = members.filter((member) =>
     `${member.first_name ?? ""} ${member.last_name ?? ""}`
       .toLowerCase()
@@ -116,6 +124,21 @@ export default function MobileTrainingForm({
       setError(
         "Enter a training topic, category, date, and training hours greater than 0.",
       );
+      return;
+    }
+    if (isoClassifications.includes("training_facilities")) {
+      const facility = facilities.find((item) => item.id === isoFacilityId);
+      if (!facility || !facilityQualifiesForIso(facility, dateCompleted)) {
+        setError("Select a qualifying ISO training facility for the training date.");
+        return;
+      }
+    }
+    if (isoClassifications.includes("driver_operator") && !["initial", "refresher"].includes(isoDriverOperatorTrainingType)) {
+      setError("Select initial or refresher for ISO Driver / Operator training.");
+      return;
+    }
+    if (isoClassifications.includes("building_familiarization") && !prePlans.some((item) => item.id === isoPrePlanId && item.lifecycle_status === "active")) {
+      setError("Select an active building pre-plan for ISO Building Familiarization.");
       return;
     }
     if (
@@ -143,8 +166,8 @@ export default function MobileTrainingForm({
           p_hours: parsedHours,
           p_is_ems_training: isEms,
           p_ems_core_topic: isEms ? emsTopic : null,
-          p_ems_course_definition_id: isEms ? emsCourseId || null : null,
-          p_ems_needs_review: isEms && (emsNeedsReview || emsTopic === "other"),
+          p_ems_course_definition_id: null,
+          p_ems_needs_review: false,
           p_ems_provider_name: isEms ? provider.trim() || null : null,
           p_description: details.trim() || null,
           p_notes: buildOutsideSubmissionNotes({
@@ -153,6 +176,10 @@ export default function MobileTrainingForm({
             location,
           }),
           p_participant_ids: Array.from(new Set(participants)),
+          p_iso_classifications: isoClassifications,
+          p_iso_facility_id: isoFacilityId || null,
+          p_iso_pre_plan_id: isoPrePlanId || null,
+          p_iso_driver_operator_training_type: isoDriverOperatorTrainingType || null,
         },
       );
       const submissionId =
@@ -295,6 +322,22 @@ export default function MobileTrainingForm({
               </label>
             </div>
           </section>
+          <TrainingEventIsoFields
+            classifications={isoClassifications}
+            onClassificationsChange={setIsoClassifications}
+            facilityId={isoFacilityId}
+            onFacilityChange={setIsoFacilityId}
+            facilities={facilities}
+            prePlanId={isoPrePlanId}
+            onPrePlanChange={setIsoPrePlanId}
+            prePlans={prePlans}
+            driverOperatorTrainingType={isoDriverOperatorTrainingType}
+            onDriverOperatorTrainingTypeChange={setIsoDriverOperatorTrainingType}
+            eventDate={dateCompleted}
+            categoryName={selectedCategory?.name ?? ""}
+            trainingTitle={title}
+            disabled={saving}
+          />
           <section className="rounded-2xl border border-white/10 bg-[#17181b] p-5">
             <button
               type="button"
@@ -368,7 +411,7 @@ export default function MobileTrainingForm({
                       EMS Details
                     </p>
                     <label className="block text-sm font-bold">
-                      EMS Core Topic
+                      EMS Subject Area
                       <select
                         value={emsTopic}
                         onChange={(event) =>
@@ -382,34 +425,6 @@ export default function MobileTrainingForm({
                           </option>
                         ))}
                       </select>
-                    </label>
-                    <label className="block text-sm font-bold">
-                      EMS Course / Training
-                      <select
-                        value={emsCourseId}
-                        onChange={(event) => setEmsCourseId(event.target.value)}
-                        className="mt-2 min-h-12 w-full rounded-xl border border-white/15 bg-[#101010] px-3 text-white"
-                      >
-                        <option value="">Unlisted / Other</option>
-                        {emsCourses
-                          .filter((course) => course.active)
-                          .map((course) => (
-                            <option key={course.id} value={course.id}>
-                              {course.course_name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <label className="flex min-h-12 items-center gap-3 text-sm font-bold">
-                      <input
-                        type="checkbox"
-                        checked={emsNeedsReview}
-                        onChange={(event) =>
-                          setEmsNeedsReview(event.target.checked)
-                        }
-                        className="h-5 w-5 accent-red-600"
-                      />
-                      Mark as Needs Review
                     </label>
                   </div>
                 ) : null}

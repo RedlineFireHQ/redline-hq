@@ -1,5 +1,160 @@
 # SCBA Hydrostatic Production Preflight
 
+## SCBA mask fit testing — local feature work
+
+- Added a Personnel workspace for searching and selecting members, entering
+  pass/fail and mask size, and atomically saving sessions. A session retry uses
+  the same identifier and payload, including after a same-tab reload; a
+  conflicting retry is rejected. History is append-only through the provided
+  application RPC. Personnel managers can see department history; active
+  members can see their own results and session details.
+- Added searchable, paginated history on the Personnel roster and member
+  profile, and a report with latest or historical results, member/date filters,
+  no-test and overdue status, printing, and CSV. Failures are identified as
+  requiring action rather than Current. As requested, the annual due date is
+  shown without introducing a due-soon threshold. Report status and future-date
+  validation use the existing `America/Chicago` convention. This is disclosed
+  in the report; departments in other time zones may see a different local date
+  because there is no department time-zone setting. Records are separate from
+  training.
+- Migration `20261122230000_scba_mask_fit_testing.sql` adds the session and
+  result tables, indexes, composite department relationships, RLS, an atomic
+  idempotent save RPC, and a paged read RPC. No existing policy is changed.
+  It was applied to Production on 2026-11-23; the application release remains
+  incomplete, as detailed below.
+- Files: `app/personnel/page.tsx`, `app/personnel/[id]/page.tsx`,
+  `app/personnel/scba-mask-fit/page.tsx`,
+  `components/personnel/MaskFitSessionForm.tsx`,
+  `components/personnel/MaskFitHistory.tsx`,
+  `components/reports/ReportsWorkspace.tsx`, `lib/scba-mask-fit/`,
+  `lib/reports/scba-mask-fit-report.ts`, `lib/reports/registry.ts`,
+  `lib/reports/server-runner.ts`, `lib/reports/types.ts`, and the migration.
+- Validation: 11 focused fit-test tests and TypeScript passed, including
+  Central Time midnight, year boundary and daylight-saving transitions.
+  Focused lint passed with 13 pre-existing report-runner warnings, and an
+  isolated webpack Production build passed. Repository-wide lint failed with
+  89 errors and 150 warnings, the same totals as the unchanged release
+  baseline. The broad report suite had 46 passes and 13 drug-box/pediatric-bag
+  failures; the same 13 failures occurred on the unchanged release baseline
+  (also 46/59).
+- A separate local Supabase instance restored an existing local schema only,
+  with synthetic members and departments. The migration applied locally and
+  transaction-rolled-back assertions using the restored helpers and RLS
+  confirmed multi-member saves, identical and conflicting retries, historical
+  preservation, duplicate and cross-department rejection, manager access,
+  each member's own history, unauthorized save denial, cross-department read
+  denial, history search and unchanged training-table counts. The fixture
+  required test-only grants, a prerequisite composite index, and foreign-key
+  names matching the app's query hints; it is not proof of Production ACLs or
+  policies.
+- Safari against the isolated app successfully searched and added two members,
+  excluded an already-added member from search, saved one session with a
+  failure/small mask and a pass/large mask, and showed the records in
+  department and individual history. Expanding a result showed its mask size,
+  tester and session reference; the session drill-down showed both members.
+  The latest report showed failed, current, overdue, and untested members; the
+  historical report preserved old and new results, and combined member/date
+  filters worked. A downloaded CSV contained the expected dates, results,
+  sizes, tester, session, due date and status.
+  The isolated member page showed no training and zero training hours after
+  saving; training tables also remained empty.
+- A simulated uncertain response after a successful RPC commit, followed by
+  the same authenticated retry, returned one session and two unique member
+  results while preserving the previous history. On a synthetic 201-member,
+  2,700-result local department, personnel/session filters, six-page retrieval,
+  latest and history reports returned all expected unique records. After
+  optimizing the history RPC to apply explicit manager-or-self access within a
+  narrowly scoped security-definer query, repeated API timings were about
+  65-75 ms for history/report retrieval. The original security-invoker join
+  timed out at the local API's 8-second statement limit against the restored
+  schema; it is superseded by the updated function and reverified locally.
+- A fresh isolated database test applied the complete updated migration and
+  verified manager access, member-only access (including denial when a member
+  searches for someone else), unauthenticated denial, and cross-department
+  isolation. It added 225 synthetic members, 12 sessions and 2,700 results,
+  then verified six-page pagination without missing or duplicate result IDs,
+  the session filter, and the 12-record member filter. No Production database
+  connection or change was used for this test.
+- Earlier Production compatibility check (2026-11-23; superseded by the
+  subsequent inspection below): **not verified**. The installed
+  Supabase CLI is 2.114.0. `supabase db dump --help` offers `--linked` and a
+  default schema dump, but no `--schema-only` flag or guarantee that linked
+  dump avoids login-role initialization; it was not run. The established
+  `db query --linked` route can initialize/update a database login role, so it
+  was not used.
+- Supabase documents a separate Beta Management API endpoint,
+  `POST /v1/projects/{ref}/database/query/read-only`, which executes as
+  `supabase_read_only_user`; the endpoint is intended to enforce read-only
+  access. It requires the `database:read` OAuth scope or a fine-grained token
+  with `database_read`. The installed CLI has no command for this endpoint.
+  `supabase projects list` succeeded using existing CLI authentication but
+  establishes only project-metadata access, not this database-read scope. No
+  authorized direct client or verified token scope was available through the
+  established workflow; the shared Supabase browser pages were at sign-in and
+  browser inspection timed out. No new credential, connection, or tool was
+  set up.
+- At that earlier stage, no Production SQL query had been executed. Production tables, grants, RLS
+  policies, and helper-function definitions remain uninspected, including
+  dependencies on `departments`, `members(id, department_id)`,
+  `can_manage_personnel(uuid)`, and `auth.uid()`. No specific live conflict is
+  established; compatibility was a release blocker at that stage.
+- Follow-up scope check (2026-11-23): `supabase projects list` again
+  succeeded, confirming metadata access only. CLI 2.114.0 has no command for
+  `database/query/read-only`, and the shared Supabase dashboard page could not
+  be inspected (browser bridge timed out). The CLI’s stored credential was not
+  read, copied, or exposed, and no query was sent. Therefore whether the
+  existing account/session has `database:read` / `database_read` is unknown;
+  that permission is not verified for the current session. Stop here rather
+  than requesting broader access or using another credential or connection.
+- Earlier release-plan clarification (2026-11-23): the feature is new, with no
+  historical mask-fit records to import or backfill. The migration creates
+  separate empty mask-fit session/result tables and contains no data
+  backfill; it does not alter SCBA cylinder or hydrostatic testing structures.
+  Existing departments and personnel are referenced, not rewritten. Isolated
+  report tests cover personnel with no recorded test, and the fresh-database
+  migration/security tests begin with empty mask-fit tables. Production had
+  not yet been queried at that stage. Confirm clean empty-history behavior on
+  the deployed feature before customer onboarding.
+- Production release attempt (2026-11-23): the authorized linked CLI catalog
+  inspection found the required `departments` and `members` columns, a unique
+  `(id, department_id)` member index, required helpers and authenticated
+  access; the new table names did not exist. Migration `20261122230000` was
+  applied alone and CLI migration repair reported its version as applied. The
+  subsequent empty-history query found four departments, zero mask-fit
+  sessions and zero results. An independent migration-list verification
+  failed because concurrent CLI invocations rotated the temporary login-role
+  password. A subsequent sequential catalog query confirmed migration version
+  `20261122230000` recorded as `scba_mask_fit_testing`.
+- Release validation after dependency restoration: 11 focused tests and
+  TypeScript passed; focused lint had zero errors and 13 existing warnings.
+  On resuming the interrupted release, no build process was running. One
+  `npm run build` compiled and passed its TypeScript phase but failed during
+  page-data collection for `/apparatus`: this worktree has neither
+  `NEXT_PUBLIC_SUPABASE_URL` nor `NEXT_PUBLIC_SUPABASE_ANON_KEY` set and has no
+  local `.env` file. A subsequent build passed using only the two required
+  values supplied to the build process from the main worktree's existing
+  `.env.local`; the URL was verified to match the Production project. No
+  environment file was added to this worktree. No synthetic Production
+  mask-fit records were created.
+- Production deployment (2026-11-23): feature commit
+  `dc11275aa3f32839f9b6027cf9c03999014348f9` was pushed to
+  `feature/scba-mask-fit-testing`. An exact clean snapshot of that commit was
+  deployed to the existing Vercel Production project as
+  `dpl_DK2hnnUWHCmiT83MeczCjGnoC8dL`; Vercel reports READY and the
+  `redlinefirehq.com` alias. The homepage returned HTTP 200 and the mask-fit
+  workspace redirected an unauthenticated request to login. Authenticated
+  Production workflow, history, reporting, and isolation checks remain
+  unverified; no fake Production records were created.
+- The feature is deployed from its branch snapshot but is not yet in GitHub
+  `main`. A subsequent automatic Production deployment from the older `main`
+  can replace this feature; integrate the reviewed feature branch into `main`
+  through the approved release workflow before the next such deployment.
+- Outstanding: actual print output is intentionally deferred. Verify the
+  Central Time limitation is acceptable for departments outside that zone.
+  Separate browser tabs create independent session identifiers; idempotency
+  protects repeated submissions of the same session, not two independently
+  created sessions.
+
 ## Department training assignments label release
 
 - Renamed the department-wide overview heading from **Assigned Training** to
@@ -535,43 +690,123 @@ Cedar Bluff authorization before release. Do not create another login role,
 expose credentials, or change Production before these gates pass.
 
 
-## ISO training documentation — 2026-11-25
+## EMS deferred release — production release (2026-11-29)
 
-- **Status:** Implemented on Preview and deployed successfully; ready for user testing. Not yet end-to-end verified through the browser.
-- **Scope delivered:**
-  - Added the seven ISO training classifications as a separate layer from each department's normal training categories.
-  - The Log Training screen still creates one training event. The same event retains its regular category (including EMS) and now also stores one ISO classification; no duplicate training entry is required.
-  - Added category-based ISO suggestions for Company, Officer, Driver/Operator, HazMat, Recruit, and Building Familiarization classifications. EMS and administrative categories are left unclassified by default for a deliberate choice.
-  - Added the Qualifying ISO Training Facility checkbox, facility type, and formal-agreement confirmation for regional academy facilities. A qualifying facility record must use the Training Facilities classification and include the facility details; a regional academy requires the agreement checkbox.
-  - Added an ISO Training Documentation report with current-calendar-year person-hours by classification, member breakdown, facility hours, recent classified events, and guide reference targets.
-- **Database:** Applied additive migration `20261125120000_add_iso_training_documentation` to Preview Supabase project `sabgmryatojwtjuiqual`. Verified all four columns and the classification/facility constraints. Production database was not changed.
-- **Code:** Squash-merged PR [#24](https://github.com/RedlineFireHQ/redline-hq/pull/24) into the `preview` branch. Feature branch `feature/iso-training-documentation-preview` was used for implementation.
-- **Deployment:** Vercel Preview deployment `dpl_Dpm1S7fRQv1K6RmjXs9ttwGQq8By` reached READY at `https://redline-hq-red-oak-preview-iq0c5b8wp-redline-fire-hq.vercel.app`. Next.js compile and TypeScript validation passed.
-- **Known limitations / not to overstate:** The initial report currently includes only training events that have an ISO classification and attendance marked attending. It does not yet include member-submitted outside training or assigned-training completions in ISO totals. Officer certification, new-driver initial qualification, recruit first-year start/completion tracking, and historical building visit/crew tracking are not yet calculated automatically. This is an ISO documentation starter, not an ISO compliance determination.
-- **Next action:** User tests Log Training with ordinary Fire Suppression, EMS, Driver/Operator, HazMat, Officer, and qualifying-facility examples; verify the same event still updates the normal training/EMS trackers and appears correctly in the ISO report. Record issues before extending the report to other training sources or adding compliance calculations.
-- **Production:** No Production schema, data, deployment, or merge changes were made.
+- PR #49, `Repair EMS certification cycle accounting and manual credit protection`, was merged to `main` as `09fc6dcfb09b98757b4ce9eccdffccbc338fda2d`. Production migrations `repair_ems_preview_cycle_accounting` and `secure_ems_credit_recalculation_requester` applied successfully.
+- Production audit after release: 56 EMS requirement sets, six member cycle rows initialized, and six profiles with eligible cycle dates. This does not mean every department's certification tracker is fully configured.
+- Cedar Bluff Fire & Rescue (Production demo) had eight EMS certification profiles: one missing an expiration date and four expired. Elliott had two profiles, both missing expiration dates. Red Oak had no EMS tracker profiles at the time of the audit. Missing dates were not invented or backfilled.
+- The report snapshot table was created as service-role-only. Authenticated Production report loading and snapshot persistence still need an end-to-end verification; do not claim snapshot-driven reporting is confirmed until that is tested.
+- The Production Cedar Bluff demo contains 130 EMS supply items explicitly labeled `TEST -` and annotated as copied from Maple Ridge Preview, not verified actual stock. They were left untouched during the audit because their intended retention/cleanup was not established. Do not treat these as verified department inventory.
+- The application release is live; the latest Production deployment as of the audit is `dpl_BqWbwcyefBv765aPcbfexryPJ5Ek` (READY, commit `6de03b88cd264f395803b0e729757ee1728336e5`).
 
+## Historical production audit notes — superseded
 
-## Training modal / EMS CE audit — 2026-11-25
+The preliminary audit and follow-up notes below this point were superseded by the consolidated final pass at the end of this file. Do not use earlier statements about public storage, anonymous grants, function counts, search-path warnings, or performance-advisor totals as current status. The consolidated section is the authoritative production audit record.
 
-- **Status:** Investigation only; no code, schema, or data changes made for this audit.
-- **User concern:** ISO classification and regular category feel disconnected; EMS CE subcategory/credit fields appear missing; location and qualifying-facility capture feel separated; audit every prior Add/Log Training field before removing or rearranging anything.
-- **Comparison:** Compared current Preview components/training/TrainingWorkspace.tsx with pre-ISO version at commit d20ca0cd6adb1c198ed4d5d26145c6172c104c81. The ISO change added an ISO documentation block and changed category onChange to suggest an ISO bucket. It did not delete the pre-existing Add Training Event controls. The previous modal already had the same Training Method, EMS fields, date, start time, hours, instructor, location, notes, and attendance controls.
-- **Confirmed EMS visibility defect:** isEmsCategoryName() in components/training/TrainingWorkspace.tsx returns true only when the category name equals exactly EMS. The Preview category dropdown in the user's screenshot displays EMS Continuing Education. Selecting that category therefore does not render the EMS Core Topic, EMS Course / Training, Training Provider / Sponsor, or Needs Review controls. The save path uses the same exact-match helper, so it also fails to mark that category's event as EMS training. This is a functional defect, not simply a visual omission.
-- **Existing EMS form controls in source:** one EMS Core Topic dropdown (Airway/Respirations/Ventilations, Cardiology, Trauma, Medical, Operations, Pediatric, Critical Care Paramedic, Other); EMS Course / Training dropdown; Training Provider / Sponsor; Needs Review checkbox. The event modal's prior implementation used a single core-topic dropdown, not a set of per-topic checkboxes.
-- **EMS allocation architecture:** Preview schema includes ems_course_definitions, ems_course_applicability_rules, ems_credit_sources, and ems_credit_allocations. Applicability rules can target multiple requirement topics/components and cap hours. Read-only Preview DB check found active course definitions (ACLS, CPR-HCP, EVOC/EVOS, HAZMAT, ITLS, Other, PALS, PHTLS, TECC, TIMS), but no matching applicability-rule rows for those active courses in the queried department data. Thus a course selected in the dropdown is not currently configured in Preview to automatically map credit across multiple topics. Confirm department-specific rule configuration before treating any credit as allocated.
-- **Regular category vs ISO:** The regular category identifies the department's training category (e.g. Fire Suppression or EMS Continuing Education). ISO classification is a separate reporting bucket. Current helper guesses ISO classification from category name; EMS is intentionally left unclassified, and Fire Suppression maps to Company Training. The current UI presents these as two separate top-level dropdown concepts, causing the disconnect shown in screenshots. Qualifying facility type is additional context about where a session took place; the existing Location field remains separately available later in the form.
-- **Prior modal fields audited:** Training Title; Category; Training Method (multi-select checkboxes); conditional EMS Core Topic; EMS Course / Training; Training Provider / Sponsor; Needs Review; Date; Start Time (24h); Training Hours; Instructor; Location; Training Details / Notes; Attendance / Add Members with search, selected-member chips, Select All, Clear All. No existing field was removed by the ISO PR; the EMS fields are hidden by the exact category-name mismatch above.
-- **Separate event detail editor:** also retains Category, Training Method, EMS Core Topic, EMS Course / Training, Training Provider / Sponsor, Needs Review, date/time, hours, instructor, location, details, status, and supporting document.
-- **Next actions (not yet authorized/implemented):** Fix EMS category detection to recognize the actual configured EMS category (rather than one exact display string); verify the same detection is used consistently for new events, editing, outside training, and mobile entry; inspect/restore any intended multi-topic CE allocation UI and configure/validate course applicability rules; then propose a cleaner grouping of regular category, ISO classification, location, and facility details while preserving every existing field and behavior.
-- **Guardrail:** Do not remove any modal field, change CE allocation behavior, or rearrange the modal until the user reviews the audit and approves the implementation approach. Production remains untouched.
+Preview-only feature work remains separate. Open PRs #25, #26, and #36 are not production releases and were not merged or tested as part of this production audit.
 
+## Production audit — 2026-11-29 final pass
 
-## Training modal EMS category fix — 2026-11-25
+**Scope:** production Supabase project `dkyjtocanutceafywdcd`, production Vercel project `redline-hq`, and the current `main` application code. Red Oak production records were not used as test data. No Maple Ridge preview work was performed during this audit pass.
 
-- **Status:** Implemented on Preview; deployment build verification pending.
-- Added shared EMS category detection that recognizes both `EMS` and department labels such as `EMS Continuing Education` / `Emergency Medical Services`.
-- Applied the shared detection to Add Training Event, event editing, outside-training submission, and mobile outside-training submission. This corrects both field visibility and the saved `is_ems_training` classification.
-- Clarified the Add Training modal labels: Department Training Category, ISO Reporting Classification, EMS Continuing Education Topic, and qualifying-facility question. Moved the ISO/facility block next to Location in the Add Training modal so facility qualification is associated with the location rather than presented as another category. Preserved all prior modal fields and attendance controls.
-- Restored the event-detail editor layout after an initial ISO-block move caused a JSX parse error; the editor retains its existing layout and shared EMS detection fix.
-- No Production code, schema, or data changed. No EMS course applicability rules or credit-allocation behavior changed; Preview database review showed no matching applicability rules for the active course definitions queried, so multi-topic course-credit mapping remains a separate validation/configuration item and must not be assumed to work automatically.
+### Completed production security work
+
+- Department-scoped member access is enforced by the selected department context. Member create/update/role RPCs require an active member in the requested department; ambiguous legacy overloads are revoked.
+- Deficiency access helpers resolve permissions from the actual row's department. Member app permissions and notifications are department-scoped.
+- Deficiency photos, department documents, and training evidence use private storage policies scoped to active department membership and the correct object path. Private upload size limits are enforced.
+- Anonymous direct writes to public application tables are revoked. Effective anonymous SELECT/INSERT/UPDATE/DELETE privileges across public tables are all zero.
+- Legacy inspection-results client grants and unused/trigger-only SECURITY DEFINER RPC grants are revoked.
+- Public registration preflight remains callable by `anon` because unauthenticated registration requires it. It does not return an Auth user UUID. The legacy account-creation RPC is not executable by anon or authenticated clients.
+- SECURITY DEFINER functions have fixed search paths. Trigger/event-trigger functions are not directly executable by anon/authenticated clients.
+- Auth policy lookups were wrapped/cached to eliminate the advisor's auth RLS init-plan warnings.
+- Admin Supabase client is server-only and checks required environment configuration.
+- PDF extraction endpoints enforce active membership and document-management permission before processing.
+
+### Production database verification
+
+- **155 public tables; 0 with RLS disabled.**
+- **0 effective anonymous table privileges** for SELECT, INSERT, UPDATE, or DELETE.
+- **11 RLS-enabled tables with no policies** are intentionally backend/service-only; 0 have anon/authenticated table grants. This includes the legacy `daily_checks` table, which is empty and not used by the live dashboard.
+- **5 storage buckets; 0 public buckets.**
+- **0 public functions missing a fixed search path.**
+- **0 trigger/event-trigger functions directly executable by anon/authenticated.**
+- **63 authenticated-executable SECURITY DEFINER functions** were reviewed for Auth/department permission guards; do not revoke these indiscriminately.
+- **1 anon-executable SECURITY DEFINER function** remains: `validate_department_registration_candidate`, the intended registration preflight. It does not disclose `auth_user_id`.
+- Cedar Bluff authenticated-context tests confirmed no visibility into Red Oak members, apparatus, member app permissions, or notifications. Cross-department registration-code rotation was denied. Cross-department storage access was denied. Member create/update/role tests used rollback transactions; no test records were persisted.
+
+### Application and deployment verification
+
+- TypeScript check: pass.
+- ESLint on changed files: pass.
+- Supported automated test suite: **876 passed, 0 failed, 5 skipped**.
+- Two legacy report test files for drug boxes and pediatric bags remain excluded from `test:all` because those report types are not implemented. The 5 skipped tests are existing skips.
+- `npm audit`: **0 vulnerabilities** after compatible lockfile updates; no forced major-version upgrades.
+- Latest production Vercel deployment is READY and aliases `redlinefirehq.com` and `redline-hq.vercel.app`. No production error/fatal runtime logs were returned for the last 24 hours.
+- The Iowa CCP credit code is now recognized separately from the generic EMS topic selector, restoring the 46-hour Iowa CCP total; the NREMT Paramedic 30-hour national component remains separate.
+- Qualification readiness now keeps expiring role-required certifications visible as missing when the role has qualification requirements, while certification-only roles remain scored in Certifications & Currency.
+- Ground-ladder inspection stamps use America/Chicago rather than the Vercel server's UTC timezone.
+
+### Remaining items and limitations
+
+1. **Manual Supabase Auth setting:** leaked-password protection is still disabled. The project is on the Pro plan, so it is available. Enable **Prevent the use of leaked passwords** under Authentication → Auth settings → Password security: https://supabase.com/dashboard/project/dkyjtocanutceafywdcd/auth/providers?provider=Email
+2. Supabase performance advisor still reports 246 unindexed foreign keys, 127 unused indexes, 66 overlapping permissive-policy warnings across anon, authenticated, and platform roles, and one Auth connection-allocation note. These were not bulk-changed: indexes and policy overlap need workload-aware review. The anon policy warnings do not create anonymous table access because anon has zero effective public-table privileges; authenticated overlaps include the expected department-read plus permission-checked admin/write policy combinations and still merit case-by-case review.
+3. The full repository still has legacy ESLint debt outside changed files. CI now typechecks the full project and lints changed files; the modified files pass.
+4. This pass included database permission/transaction tests, automated tests, deployment verification, and production runtime-log review, but not a browser-driven click-through of every module. Red Oak was deliberately not used as a test bed.
+
+**Status:** production database access boundaries, storage privacy, application changes, dependency audit, and production deployment checks are complete. The leaked-password-protection dashboard toggle is the one remaining security action before calling the Supabase security advisor fully clean.
+## Production audit — 2026-11-29 final pass (updated 23:42 UTC)
+
+**Scope:** Production Supabase project `dkyjtocanutceafywdcd`, production Vercel project `redline-hq`, and current `main` application code. Red Oak production data was not used as test data. No Maple Ridge Preview work was performed during this audit.
+
+### Completed production security work
+
+- Department-scoped member access is enforced by the requested department context. Member create/update/role RPCs require an active member in that department; ambiguous legacy overloads are revoked.
+- Deficiency access helpers resolve permission from the actual row's department. Member app permissions and notifications are department-scoped.
+- Deficiency photos, department documents, and training evidence use private storage policies scoped to active department membership and the correct object path. Storage upload size limits are enforced.
+- Anonymous direct access to public application tables and sequences is revoked.
+- The unused legacy direct-auth-account creation RPC is not executable by anon or authenticated clients.
+- Unused helper RPCs `build_department_registration_code(text)` and `generate_deficiency_number()` no longer execute as anon. The latter remains executable by authenticated users because the deficiencies table uses it as a column default.
+- The one remaining anon-executable SECURITY DEFINER function is `validate_department_registration_candidate(text,text)`, the required unauthenticated signup preflight. It returns only the limited roster-match fields and does not return an Auth user UUID.
+- All public functions have fixed search paths. Trigger/event-trigger functions are not directly executable by anon/authenticated clients.
+- The admin Supabase client is server-only and validates required environment configuration.
+- PDF extraction endpoints enforce active membership and document-management permission before processing uploads.
+- EMS supply transaction RPCs verify active membership in the item's actual department and inventory-management permission for restricted operations. Apparatus and EMS bag check session RPCs bind the session to the requesting active member and department. SCBA hydro and mask-fit RPCs enforce department membership and the appropriate management permission.
+
+### Production database verification
+
+- **155 public tables; 0 with RLS disabled.**
+- **0 effective anonymous privileges** for SELECT, INSERT, UPDATE, or DELETE across public tables.
+- **0 anonymous sequence privileges.**
+- **11 RLS-enabled tables with no policies** are intentionally backend/service-only; none has anon/authenticated table grants. This includes legacy `daily_checks`, which is empty and not used by the live dashboard.
+- **5 storage buckets; 0 public buckets.** All are private: `deficiency-photos`, `department-documents`, `pump-test-attachments`, `scba-hydro-attachments`, and `training-evidence`.
+- Anonymous users see **0 storage objects** and have no applicable Storage object policies.
+- **0 public functions missing a fixed search path.**
+- **0 anon-executable SECURITY INVOKER functions** remain. The single anon-executable SECURITY DEFINER function is the intentional registration preflight described above.
+- **63 authenticated-executable SECURITY DEFINER functions** remain because they are application RPCs and permission helpers. High-risk member, apparatus, EMS inventory, training, deficiency, and SCBA functions were reviewed for active requester/department checks; these grants were not blindly revoked.
+- Cedar Bluff authenticated-context checks returned zero Red Oak members, apparatus, storage objects, member-app permissions, or notifications. Cross-department apparatus writes and member create/update/role operations were denied in rollback-only transactions. No test rows were retained.
+- Public application tables, sequences, and functions are owned by `postgres`; the `postgres` default ACL does not grant anon. The platform's separate `supabase_admin` default ACL still lists anon for future objects, but there are currently no public application objects owned by `supabase_admin`, and the available database role cannot assume that platform role to change its defaults. Avoid creating application objects as `supabase_admin`.
+
+### Application and deployment verification
+
+- TypeScript check: pass.
+- ESLint on changed files: pass.
+- Supported automated test suite: **876 passed, 0 failed, 5 skipped**.
+- Two legacy report test files for drug boxes and pediatric bags remain excluded from `test:all` because those report types are not implemented. The five skipped tests are existing skips.
+- `npm audit`: **0 vulnerabilities** after compatible lockfile updates; no forced major-version upgrades.
+- Latest production Vercel deployment is **READY** and aliases `redlinefirehq.com` and `redline-hq.vercel.app`.
+- No production error/fatal runtime logs were returned for the last 24 hours.
+- Vercel Security Review: **0 open vulnerabilities**. Active attack status returned no anomalies. No custom firewall configuration is set; Vercel's default firewall applies.
+- Iowa CCP crediting is restored as its own 12-hour component within the 46-hour Iowa requirement; the separate NREMT Paramedic 30-hour component remains distinct.
+- Qualification readiness keeps expiring role-required certifications visible as missing when the role has qualification requirements, while certification-only roles remain scored in Certifications & Currency.
+- Ground-ladder inspection stamps use America/Chicago rather than the Vercel server's UTC timezone.
+
+### Remaining items and limitations
+
+1. **Manual Supabase Auth setting:** leaked-password protection remains disabled. The project is on the Pro plan, so the feature is available. Enable **Prevent the use of leaked passwords** under Authentication → Auth settings → Password security: https://supabase.com/dashboard/project/dkyjtocanutceafywdcd/auth/providers?provider=Email
+2. Supabase performance advisor still reports **246 unindexed foreign keys, 127 unused indexes, 66 overlapping permissive-policy warnings, and one Auth connection-allocation note**. These were not bulk-changed: index and policy changes need workload-aware review. The anon warnings do not create anonymous table access because anon has zero effective public-table privileges; authenticated overlaps are largely the expected department-read plus permission-checked write-policy combinations.
+3. The `supabase_admin` default ACL is platform-managed and still lists anon for future objects. There are no current public application objects owned by that role; all current public application tables/sequences/functions are owned by postgres. Revisit if object ownership changes.
+4. Production runtime review over seven days showed a missing `WEATHERAPI_KEY` (weather panel falls back to Unavailable; non-blocking), older PDF DOMMatrix startup errors addressed by PR #55, historical email/queue timeouts, and one EMS CE invalid-key error on an older deployment. No current error/fatal logs appeared in the latest 24-hour check.
+5. This pass included database permission and rollback-transaction tests, code review, automated tests, deployment verification, and runtime-log review. It did not include a browser-driven click-through of every module because no dedicated logged-in production test session was available. Red Oak was deliberately not used as a test bed.
+6. Preview-only PRs #25, #26, and #36 remain outside this production audit and were not merged to production.
+
+**Status:** Production database access boundaries, private storage, department isolation, application fixes, dependency audit, and production deployment checks are complete. The leaked-password-protection dashboard toggle is the one remaining security action before the Supabase Security Advisor's remaining warning can be cleared.

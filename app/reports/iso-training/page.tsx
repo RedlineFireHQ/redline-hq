@@ -145,8 +145,8 @@ export default async function IsoTrainingReportPage() {
 
       <section className="rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-4 text-sm text-neutral-300">
         <p className="font-semibold text-amber-200">Important documentation note</p>
-        <p className="mt-1">This is an initial documentation summary, not an ISO compliance determination. It reports only training events explicitly assigned an ISO classification and attendance marked as attending. The guide's officer certification, new-driver initial qualification, recruit first-year period, and building-visit frequency requirements need additional qualification and visit-history records before Redline can determine those items automatically.</p>
-        <p className="mt-2 text-xs text-neutral-500">Targets shown are from the department's ISO Fire Training Quick Guide and should be confirmed against the current applicable ISO/Verisk requirements.</p>
+        <p className="mt-1">This is an initial documentation summary, not an ISO compliance determination. It reports only training events explicitly assigned an ISO classification and attendance marked as attending. The guide&apos;s officer certification, new-driver initial qualification, recruit first-year period, and building-visit frequency requirements need additional qualification and visit-history records before Redline can determine those items automatically.</p>
+        <p className="mt-2 text-xs text-neutral-500">Targets shown are from the department&apos;s ISO Fire Training Quick Guide and should be confirmed against the current applicable ISO/Verisk requirements.</p>
       </section>
 
       <section className="rounded-xl border border-white/10 bg-neutral-900 p-4">
