@@ -273,3 +273,51 @@ as $function$
     and auth.uid() is not null and m.auth_user_id=auth.uid()
   order by m.id limit 1;
 $function$;
+
+-- EMS expiration test RPC must receive the selected tenant explicitly.
+create or replace function public.create_ems_expiration_alert_test(
+  p_milestone integer,p_department_id uuid
+)
+returns table(recipient_email text,department_name text)
+language plpgsql security definer
+set search_path=public,auth,pg_temp
+as $function$
+declare
+  v_member_id uuid; v_department_name text; v_recipient_member_id uuid;
+  v_recipient_email text; v_title text; v_body text;
+begin
+  if auth.uid() is null then raise exception 'Unauthorized.' using errcode='42501'; end if;
+  if p_milestone not in (0,30) then raise exception 'Choose a valid alert test.'; end if;
+  select ctx.member_id into v_member_id
+  from public.resolve_requesting_member_access_context(p_department_id) ctx limit 1;
+  if v_member_id is null then raise exception 'Your department could not be identified.' using errcode='42501'; end if;
+  if not public.member_has_app_permission(p_department_id,'inventory_management') then
+    raise exception 'You do not have permission to test EMS expiration alerts.' using errcode='42501';
+  end if;
+  select d.name into v_department_name from public.departments d
+  where d.id=p_department_id and d.ems_expiration_tracking_enabled=true;
+  if v_department_name is null then raise exception 'Turn on expiration tracking before testing alerts.'; end if;
+  select r.member_id,nullif(trim(m.email),'') into v_recipient_member_id,v_recipient_email
+  from public.department_notification_recipients r
+  join public.members m on m.id=r.member_id
+  where r.department_id=p_department_id and r.notification_type='ems_supply_low_stock'
+    and r.active=true and m.department_id=p_department_id and m.active=true
+    and nullif(trim(m.email),'') is not null limit 1;
+  if v_recipient_member_id is null or v_recipient_email is null then
+    raise exception 'Assign an active responsible member with an email address in EMS Supply Notifications first.';
+  end if;
+  if p_milestone=30 then
+    v_title:='TEST: EMS supply expires in 30 days';
+    v_body:='This is a test of the 30-day EMS supply expiration warning. No inventory or expiration dates were changed.';
+  else
+    v_title:='TEST: EMS supply expired';
+    v_body:='This is a test of the expired EMS supply alert. No inventory or expiration dates were changed.';
+  end if;
+  insert into public.notifications(department_id,member_id,type,title,body,href)
+  values(p_department_id,v_recipient_member_id,'ems_supply_expiration_test',v_title,v_body,'/inventory/ems-expirations');
+  return query select v_recipient_email,v_department_name;
+end;
+$function$;
+revoke all on function public.create_ems_expiration_alert_test(integer) from public,anon,authenticated;
+revoke all on function public.create_ems_expiration_alert_test(integer,uuid) from public,anon;
+grant execute on function public.create_ems_expiration_alert_test(integer,uuid) to authenticated;
