@@ -948,3 +948,19 @@ using (
     )
   )
 );
+
+-- Apparatus inspection write checks must use the same canonical membership
+-- link as the surrounding RLS policies.
+create or replace function public.can_write_apparatus_inspection(p_apparatus_id uuid,p_department_id uuid)
+returns boolean language sql stable security definer
+set search_path=pg_catalog,public,auth,pg_temp
+as $function$
+  select auth.uid() is not null and exists (
+    select 1 from public.apparatus a
+    join public.members m on m.department_id=a.department_id
+    join public.auth_user_department_memberships audm
+      on audm.auth_user_id=auth.uid() and audm.member_id=m.id and audm.department_id=m.department_id
+    where a.id=p_apparatus_id and a.department_id=p_department_id
+      and m.auth_user_id=auth.uid() and coalesce(m.active,false)=true
+  );
+$function$;
