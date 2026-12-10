@@ -48,6 +48,27 @@ const CEDAR_BLUFF_FILES = [
   ["Medic 1", "medic-1.jpg"],
 ] as const;
 
+
+const MAPLE_RIDGE = "fb1a9816-e1c3-493c-8965-562a0349e35f";
+const MAPLE_RIDGE_FILES = [
+  ["114", "114.svg", "maple-sprite-1.avif"],
+  ["115", "115.svg", "maple-sprite-1.avif"],
+  ["116", "116.svg", "maple-sprite-1.avif"],
+  ["117", "117.svg", "maple-sprite-1.avif"],
+  ["120", "120.svg", "maple-sprite-2.avif"],
+  ["121", "121.svg", "maple-sprite-2.avif"],
+  ["130", "130.svg", "maple-sprite-2.avif"],
+  ["131", "131.svg", "maple-sprite-2.avif"],
+  ["135", "135.svg", "maple-sprite-3.avif"],
+  ["140", "140.svg", "maple-sprite-3.avif"],
+  ["141", "141.svg", "maple-sprite-3.avif"],
+  ["142", "142.svg", "maple-sprite-3.avif"],
+  ["145", "145.svg", "maple-sprite-4.avif"],
+  ["ROFD Ranger", "ROFD-Ranger.svg", "maple-sprite-4.avif"],
+  ["Special Operations Trailer", "Special-Operations-Trailer.svg", "maple-sprite-4.avif"],
+  ["Station Generator", "Station-Generator.svg", "maple-sprite-4.avif"],
+] as const;
+
 function resolve(name: string | null, departmentId: string | null | undefined) {
   return getApparatusImagePath({ name, department_id: departmentId ?? null }, departmentId);
 }
@@ -94,11 +115,29 @@ test("all existing Cedar Bluff mappings remain intact", () => {
   }
 });
 
+for (const [name, filename, sprite] of MAPLE_RIDGE_FILES) {
+  test("Maple Ridge " + name + " resolves to its original photo", () => {
+    const url = resolve(name, MAPLE_RIDGE);
+    assert.equal(url, "/apparatus/mapleridge/" + filename);
+    const svg = readFileSync(path.join(ROOT, "public", url), "utf8");
+    assert.ok(svg.includes(sprite));
+    assert.ok(svg.includes('viewBox="0 0 200 112"'));
+    assert.ok(readFileSync(path.join(ROOT, "public/apparatus/mapleridge", sprite)).length > 1000);
+    assert.equal(resolve(" " + name.toUpperCase() + " ", MAPLE_RIDGE), url);
+  });
+}
+
+test("Maple Ridge has exactly 16 photo crops and four original-photo sprite sheets", () => {
+  const expected = [...MAPLE_RIDGE_FILES.map(([, filename]) => filename), "maple-sprite-1.avif", "maple-sprite-2.avif", "maple-sprite-3.avif", "maple-sprite-4.avif"].sort();
+  assert.deepEqual(readdirSync(path.join(ROOT, "public/apparatus/mapleridge")).sort(), expected);
+});
+
 test("overlapping names never select a different department's photos", () => {
   const departments = [
     { id: RED_OAK, names: RED_OAK_FILES },
     { id: ELLIOTT, names: ELLIOTT_FILES },
     { id: CEDAR_BLUFF, names: CEDAR_BLUFF_FILES },
+    { id: MAPLE_RIDGE, names: MAPLE_RIDGE_FILES },
   ];
   for (const owner of departments) {
     for (const other of departments.filter((department) => department.id !== owner.id)) {
