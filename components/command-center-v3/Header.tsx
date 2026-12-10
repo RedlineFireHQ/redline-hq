@@ -107,7 +107,7 @@ export default function Header({ translucent = false }: HeaderProps) {
       ? "Loading..."
       : typeof member?.role === "string" && member.role.trim()
       ? member.role.trim()
-      : "Firefighter";
+      : user?.email?.toLowerCase() === "it@redlinefirehq.com" ? "IT Administrator" : "Firefighter";
   const initialsSource = fullName || fallbackEmail.split("@")[0] || "User";
   const initials = initialsSource
     .split(/\s+/)
