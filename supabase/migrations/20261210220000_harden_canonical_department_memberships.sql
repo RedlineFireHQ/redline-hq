@@ -433,8 +433,10 @@ $old$;
     and coalesce(m.active,false)=true limit 1;
 $new$;
   v_def:=pg_get_functiondef('public.add_homework_completed_together_members(uuid,uuid[])'::regprocedure);
-  if position(v_old in v_def)=0 then raise exception 'Could not safely patch add_homework requester resolution'; end if;
-  execute replace(v_def,v_old,v_new);
+  if v_def not ilike '%auth_user_department_memberships%' then
+    if position(v_old in v_def)=0 then raise exception 'Could not safely patch add_homework requester resolution'; end if;
+    execute replace(v_def,v_old,v_new);
+  end if;
 
   v_old := $old$
   select m.id,
@@ -463,8 +465,10 @@ $old$;
     and coalesce(m.active,false)=true limit 1;
 $new$;
   v_def:=pg_get_functiondef('public.complete_assigned_training_member(uuid,text)'::regprocedure);
-  if position(v_old in v_def)=0 then raise exception 'Could not safely patch complete_assigned_training_member requester resolution'; end if;
-  execute replace(v_def,v_old,v_new);
+  if v_def not ilike '%auth_user_department_memberships%' then
+    if position(v_old in v_def)=0 then raise exception 'Could not safely patch complete_assigned_training_member requester resolution'; end if;
+    execute replace(v_def,v_old,v_new);
+  end if;
 end $$;
 
 -- Apparatus check/inspection actions resolve a user only through the exact
@@ -480,6 +484,7 @@ v_functions text[] := array[
 begin
 foreach v_name in array v_functions loop
   v_def:=pg_get_functiondef(v_name::regprocedure);
+  if v_def ilike '%auth_user_department_memberships%' then continue; end if;
   v_dept:=case when v_name like 'complete_apparatus_check%' then 'v_session.department_id' else 'v_department_id' end;
   v_old:=format($old$
     select m.id, m.department_id
@@ -505,6 +510,7 @@ do $$
 declare v_def text; v_old text; v_new text;
 begin
   v_def:=pg_get_functiondef('public.complete_pediatric_bag_check(uuid,text,text)'::regprocedure);
+  if v_def not ilike '%auth_user_department_memberships%' then
   v_old := $old$
     select m.id, m.department_id
     into v_requester_id, v_requester_department_id
@@ -520,9 +526,11 @@ $old$;
   v_def:=replace(v_def,v_old,v_new);
   v_def:=replace(v_def,'if v_requester_id is null then' || E'\\n    select lower(coalesce(u.email','if v_requester_id is null and auth.uid() is null then' || E'\\n    select lower(coalesce(u.email');
   execute v_def;
+  end if;
 
   foreach v_old in array array['delete_drug_box_inspection(uuid)','delete_pediatric_bag_inspection(uuid)'] loop
     v_def:=pg_get_functiondef(v_old::regprocedure);
+    if v_def ilike '%auth_user_department_memberships%' then continue; end if;
     v_new := $select$
     select m.id
     into v_requester_id
@@ -540,6 +548,7 @@ $select$;
   end loop;
 
   v_def:=pg_get_functiondef('public.create_outside_training_submission(uuid,text,uuid,date,numeric,boolean,text,uuid,boolean,text,text,text,uuid[],text[],uuid,uuid,text)'::regprocedure);
+  if v_def not ilike '%auth_user_department_memberships%' then
   v_old := $old$
   select m.id into v_owner_id
   from public.members m
@@ -560,7 +569,8 @@ $new$;
   if position(v_old in v_def)=0 then raise exception 'Outside training membership resolver not found'; end if;
   v_def:=replace(v_def,v_old,v_new);
   execute v_def;
-end $$;
+  end if;
+end $;
 
 -- The pediatric session creator and SCBA mask-fit writer also require the
 -- exact department membership, not just a member row.
@@ -568,6 +578,7 @@ do $$
 declare v_def text; v_old text; v_new text;
 begin
   v_def:=pg_get_functiondef('public.get_or_create_pediatric_bag_check_session(uuid,uuid,text)'::regprocedure);
+  if v_def not ilike '%auth_user_department_memberships%' then
   v_old := $old$
     select m.id, m.department_id
     into v_requester_id, v_requester_department_id
@@ -583,8 +594,10 @@ $old$;
   v_def:=replace(v_def,v_old,v_new);
   v_def:=replace(v_def,'if v_requester_id is null then' || E'\\n    select lower(coalesce(u.email','if v_requester_id is null and auth.uid() is null then' || E'\\n    select lower(coalesce(u.email');
   execute v_def;
+  end if;
 
   v_def:=pg_get_functiondef('public.save_scba_mask_fit_session(uuid,uuid,text,date,text,jsonb)'::regprocedure);
+  if v_def not ilike '%auth_user_department_memberships%' then
   v_old := $old$
   select id into v_member_id from public.members
     where department_id = p_department_id and auth_user_id = auth.uid()
@@ -602,7 +615,8 @@ $new$;
   if position(v_old in v_def)=0 then raise exception 'SCBA mask fit membership resolver not found'; end if;
   v_def:=replace(v_def,v_old,v_new);
   execute v_def;
-end $$;
+  end if;
+end $;
 
 -- Department-scoped request resolver: exact authenticated user, member, and
 -- department link. The no-argument form is valid only for a single membership.
@@ -647,6 +661,7 @@ do $$
 declare v_def text; v_anchor text; v_insert text;
 begin
   v_def:=pg_get_functiondef('public.reconcile_apparatus_oos_after_deficiency_resolution(uuid)'::regprocedure);
+  if v_def not ilike '%can_resolve_deficiency(p_deficiency_id)%' then
   v_anchor := $a$
   if not found then
     raise exception 'Deficiency not found.';
@@ -662,7 +677,8 @@ $a$;
 $b$;
   if position(v_anchor in v_def)=0 then raise exception 'Could not find deficiency authorization insertion point'; end if;
   execute replace(v_def,v_anchor,v_insert);
-end $$;
+  end if;
+end $;
 
 -- Apparatus helper-participant selection and training history reads require
 -- an exact department membership link, never an email-only fallback.
@@ -677,20 +693,26 @@ begin
             and audm.department_id=requester.department_id
         )$new$;
   v_def:=pg_get_functiondef('public.can_insert_apparatus_check_session_member(uuid,uuid,uuid,uuid)'::regprocedure);
-  if position(v_old in v_def)=0 then raise exception 'Session helper email fallback not found'; end if;
-  execute replace(v_def,v_old,v_new);
+  if v_def not ilike '%auth_user_department_memberships%' then
+    if position(v_old in v_def)=0 then raise exception 'Session helper email fallback not found'; end if;
+    execute replace(v_def,v_old,v_new);
+  end if;
   v_def:=pg_get_functiondef('public.get_apparatus_check_member_options(uuid)'::regprocedure);
-  if position(v_old in v_def)=0 then raise exception 'Session member-options email fallback not found'; end if;
-  execute replace(v_def,v_old,v_new);
+  if v_def not ilike '%auth_user_department_memberships%' then
+    if position(v_old in v_def)=0 then raise exception 'Session member-options email fallback not found'; end if;
+    execute replace(v_def,v_old,v_new);
+  end if;
 
   v_def:=pg_get_functiondef('public.get_member_training_outside_submissions(uuid,uuid)'::regprocedure);
+  if v_def not ilike '%auth_user_department_memberships%' then
   v_old := $old$or lower(requester.email)=lower(coalesce(auth.email(),''))$old$;
   v_new := $new$and exists (select 1 from public.auth_user_department_memberships audm
    where audm.auth_user_id=auth.uid() and audm.member_id=requester.id
      and audm.department_id=requester.department_id)$new$;
   if position(v_old in v_def)=0 then raise exception 'Outside training read email fallback not found'; end if;
   execute replace(v_def,v_old,v_new);
-end $$;
+  end if;
+end $;
 
 -- Training member lookup must verify an active canonical department link.
 create or replace function public.get_active_department_training_members(p_department_id uuid)
