@@ -1025,6 +1025,13 @@ export default function ScbaPackWorkspace({
 							>
 								Flow Testing
 							</button>
+							<button
+								type="button"
+								onClick={() => router.push("/inventory/scba-packs/flow-test-history")}
+								className="inline-flex rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-neutral-800"
+							>
+								Flow Test History
+							</button>
 						</div>
 					</div>
 
