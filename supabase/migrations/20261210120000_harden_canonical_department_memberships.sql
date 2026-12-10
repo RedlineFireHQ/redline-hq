@@ -235,3 +235,7 @@ revoke all on function public.validate_department_registration_candidate(text,te
 grant execute on function public.validate_department_registration_candidate(text,text) to anon;
 revoke all on function public.claim_department_membership_by_code(text) from public, anon;
 grant execute on function public.claim_department_membership_by_code(text) to authenticated;
+
+-- This action checks authenticated membership and inventory permission internally.
+revoke all on function public.postpone_ems_container_replacement_actions(uuid) from public, anon;
+grant execute on function public.postpone_ems_container_replacement_actions(uuid) to authenticated;
