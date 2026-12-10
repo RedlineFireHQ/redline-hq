@@ -5,7 +5,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 export async function middleware(request: NextRequest) {
-	if (request.nextUrl.pathname === "/auth/invite" || request.nextUrl.pathname === "/auth/recovery" || request.nextUrl.pathname === "/api/cron/notification-emails") {
+	if (request.nextUrl.pathname === "/auth/invite" || request.nextUrl.pathname === "/auth/recovery" || request.nextUrl.pathname === "/it-setup" || request.nextUrl.pathname === "/api/cron/notification-emails") {
 		return NextResponse.next({ request });
 	}
 
@@ -70,7 +70,7 @@ export async function middleware(request: NextRequest) {
 
 	if (user && isLoginRoute) {
 		const url = request.nextUrl.clone();
-		url.pathname = mustChangePassword ? "/change-password" : "/";
+		url.pathname = mustChangePassword ? "/change-password" : user.email?.trim().toLowerCase() === "it@redlinefirehq.com" ? "/it-admin" : "/";
 		url.search = mustChangePassword ? "?first=1" : "";
 		return NextResponse.redirect(url);
 	}
