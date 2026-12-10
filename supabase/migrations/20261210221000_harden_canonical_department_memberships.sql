@@ -1127,3 +1127,45 @@ begin
   return new;
 end;
 $function$;
+
+-- Refuse to attach an account that is already linked on any roster row,
+-- even if a stale membership record is missing.
+create or replace function public.link_member_auth_user_by_admin(
+  p_member_id uuid,p_department_id uuid,p_auth_user_id uuid
+)
+returns boolean language plpgsql security definer
+set search_path=public,auth,pg_temp
+as $function$
+declare v_member_email text; v_auth_email text;
+begin
+  if auth.uid() is null then raise exception 'Unauthorized.' using errcode='42501'; end if;
+  if p_member_id is null or p_department_id is null or p_auth_user_id is null then
+    raise exception 'Member, department, and account are required.' using errcode='22004';
+  end if;
+  if not public.can_manage_personnel(p_department_id) then
+    raise exception 'Forbidden: personnel management permission is required.' using errcode='42501';
+  end if;
+  select lower(btrim(coalesce(m.email,''))) into v_member_email
+  from public.members m
+  where m.id=p_member_id and m.department_id=p_department_id
+    and coalesce(m.active,false)=true and m.auth_user_id is null
+  for update;
+  if v_member_email is null or v_member_email='' then
+    raise exception 'The member is not available for account linking.' using errcode='23505';
+  end if;
+  select lower(btrim(coalesce(u.email,''))) into v_auth_email
+  from auth.users u where u.id=p_auth_user_id;
+  if v_auth_email is null or v_auth_email<>v_member_email then
+    raise exception 'The new account email does not match the member email.' using errcode='42501';
+  end if;
+  if exists(select 1 from public.auth_user_department_memberships audm where audm.auth_user_id=p_auth_user_id)
+     or exists(select 1 from public.members linked where linked.auth_user_id=p_auth_user_id) then
+    raise exception 'This account is already linked to a department member.' using errcode='23505';
+  end if;
+  perform set_config('app.allow_member_auth_link_change','true',true);
+  update public.members set auth_user_id=p_auth_user_id
+  where id=p_member_id and department_id=p_department_id and auth_user_id is null;
+  if not found then raise exception 'Member account link changed before it could be saved.' using errcode='40001'; end if;
+  return true;
+end;
+$function$;
