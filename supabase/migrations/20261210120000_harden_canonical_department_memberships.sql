@@ -603,3 +603,33 @@ $new$;
   v_def:=replace(v_def,v_old,v_new);
   execute v_def;
 end $$;
+
+-- Department-scoped request resolver: exact authenticated user, member, and
+-- department link. The no-argument form is valid only for a single membership.
+create or replace function public.resolve_requesting_member_access_context()
+returns table(member_id uuid,department_id uuid,role text,special_permissions_enabled boolean)
+language sql stable security definer
+set search_path=public,pg_temp
+as $function$
+  select m.id,m.department_id,lower(coalesce(m.role,'')),coalesce(m.special_permissions_enabled,false)
+  from public.members m
+  join public.auth_user_department_memberships audm
+    on audm.member_id=m.id and audm.department_id=m.department_id and audm.auth_user_id=auth.uid()
+  where auth.uid() is not null and coalesce(m.active,false)=true
+    and (select count(*) from public.auth_user_department_memberships selected
+         where selected.auth_user_id=auth.uid())=1
+  limit 1;
+$function$;
+
+create or replace function public.resolve_requesting_member_access_context(p_department_id uuid)
+returns table(member_id uuid,department_id uuid,role text,special_permissions_enabled boolean)
+language sql stable security definer
+set search_path=public,pg_temp
+as $function$
+  select m.id,m.department_id,lower(coalesce(m.role,'')),coalesce(m.special_permissions_enabled,false)
+  from public.members m
+  join public.auth_user_department_memberships audm
+    on audm.member_id=m.id and audm.department_id=m.department_id and audm.auth_user_id=auth.uid()
+  where auth.uid() is not null and m.department_id=p_department_id and coalesce(m.active,false)=true
+  order by m.id limit 1;
+$function$;
