@@ -40,6 +40,7 @@ export async function POST(request: Request) {
   // notification and returns only the designated contact needed for the test email.
   const { data, error } = await supabase.rpc("create_ems_expiration_alert_test", {
     p_milestone: milestone,
+    p_department_id: member.departmentId,
   });
   if (error) {
     const message = error.message || "";
