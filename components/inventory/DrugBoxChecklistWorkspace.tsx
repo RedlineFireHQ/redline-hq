@@ -3,24 +3,23 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { getDrugTemplateSections, type DrugBoxRecord } from "@/lib/drug-boxes/data";
+import EmsContainerReplacementPanel from "@/components/inventory/EmsContainerReplacementPanel";
 
 type DrugBoxChecklistWorkspaceProps = {
   box: DrugBoxRecord;
+  returnPath?: string;
 };
 
 /**
- * Drug Box inspection checklist. Every new inspection starts with all items
- * unchecked. Clicking an entire item card toggles it (checked → green, click
- * again → unchecked). Missing items are simply left unchecked. On save, the
- * inspection is persisted to Supabase (via the inspections API) as a permanent
- * historical snapshot and the user returns to the Drug Box overview.
+ * Drug Box inspection checklist. Each item cycles through PASS, EXPIRED, and
+ * MISSING. A new inspection starts with no selected status; items left untouched
+ * are recorded as MISSING when the inspection is completed.
  */
-export default function DrugBoxChecklistWorkspace({ box }: DrugBoxChecklistWorkspaceProps) {
+export default function DrugBoxChecklistWorkspace({ box, returnPath = "/inventory/ems-bags" }: DrugBoxChecklistWorkspaceProps) {
   const router = useRouter();
   const sections = useMemo(() => getDrugTemplateSections(), []);
-  // Fresh inspection: nothing is pre-selected. Each item tracks PASS ('pass') or
-  // EXPIRED ('expired'); the first click selects PASS.
-  const [statusByItem, setStatusByItem] = useState<Map<string, "pass" | "expired">>(new Map());
+  // Every item cycles PASS → EXPIRED → MISSING → PASS.
+  const [statusByItem, setStatusByItem] = useState<Map<string, "checked" | "expired" | "missing">>(new Map());
   const [unitNumber, setUnitNumber] = useState(box.squadNumber);
   const [boxLockNumber, setBoxLockNumber] = useState("");
   const [csLockNumber, setCsLockNumber] = useState("");
@@ -28,18 +27,27 @@ export default function DrugBoxChecklistWorkspace({ box }: DrugBoxChecklistWorks
   const [assistingText, setAssistingText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [replacementInspectionId, setReplacementInspectionId] = useState<string | null>(null);
 
-  // Clicking a card cycles the item: unselected → PASS → EXPIRED → PASS → …
-  // (it never returns to unselected after the first click).
+  // One tap per state: PASS → EXPIRED → MISSING → PASS.
   function toggleItem(itemId: string) {
     setStatusByItem((current) => {
       const next = new Map(current);
       const status = next.get(itemId);
-      if (status === "pass") {
-        next.set(itemId, "expired");
-      } else {
-        // unselected or expired → pass
-        next.set(itemId, "pass");
+      next.set(itemId, !status || status === "missing" ? "checked" : status === "checked" ? "expired" : "missing");
+      return next;
+    });
+  }
+
+  function markSectionPass(sectionName: string) {
+    const section = sections.find((entry) => entry.sectionName === sectionName);
+    if (!section) return;
+    setStatusByItem((current) => {
+      const next = new Map(current);
+      const allPass = section.items.every((item) => next.get(item.id) === "checked");
+      for (const item of section.items) {
+        if (allPass) next.delete(item.id);
+        else next.set(item.id, "checked");
       }
       return next;
     });
@@ -56,7 +64,7 @@ export default function DrugBoxChecklistWorkspace({ box }: DrugBoxChecklistWorks
           continue;
         }
         for (const item of section.items) {
-          next.set(item.id, "pass");
+          next.set(item.id, "checked");
         }
       }
       return next;
@@ -76,17 +84,16 @@ export default function DrugBoxChecklistWorkspace({ box }: DrugBoxChecklistWorks
 
     setSaving(true);
     try {
-      // Persist PASS items as checked (is_checked=true). EXPIRED items are sent
-      // separately so the server records them as not-present (is_checked=false).
       const passIds: string[] = [];
       const expiredIds: string[] = [];
+      const missingIds: string[] = [];
       for (const [itemId, status] of statusByItem.entries()) {
-        if (status === "pass") {
-          passIds.push(itemId);
-        } else {
-          expiredIds.push(itemId);
-        }
+        if (status === "checked") passIds.push(itemId);
+        else if (status === "expired") expiredIds.push(itemId);
+        else missingIds.push(itemId);
       }
+      // Items left untouched are also recorded as MISSING at completion.
+      const untouchedIds = sections.flatMap((section) => section.items.filter((item) => !statusByItem.has(item.id)).map((item) => item.id));
 
       const response = await fetch("/api/drug-boxes/inspections", {
         method: "POST",
@@ -103,6 +110,7 @@ export default function DrugBoxChecklistWorkspace({ box }: DrugBoxChecklistWorks
             .filter(Boolean),
           checkedItemIds: passIds,
           expiredItemIds: expiredIds,
+          missingItemIds: [...missingIds, ...untouchedIds],
         }),
       });
 
@@ -113,8 +121,9 @@ export default function DrugBoxChecklistWorkspace({ box }: DrugBoxChecklistWorks
         return;
       }
 
-      router.push("/inventory/ems-drug-box");
-      router.refresh();
+      // Force a full navigation after the save so the completed checklist
+      // closes reliably and the EMS inventory landing page reloads its history.
+      window.location.assign(returnPath);
     } catch {
       setError("Unable to save this drug box inspection.");
       setSaving(false);
@@ -133,10 +142,10 @@ export default function DrugBoxChecklistWorkspace({ box }: DrugBoxChecklistWorks
         </div>
         <button
           type="button"
-          onClick={() => router.push("/inventory/ems-drug-box")}
+          onClick={() => router.push(returnPath)}
           className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-zinc-100 transition hover:bg-white/[0.08]"
         >
-          Back to Drug Boxes
+          Back to EMS Bags
         </button>
       </div>
 
@@ -197,36 +206,48 @@ export default function DrugBoxChecklistWorkspace({ box }: DrugBoxChecklistWorks
         <section key={section.sectionName} className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-5">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-xl font-bold text-white">{section.sectionName}</h2>
-            {section.sectionName === "EZ-IO" ? (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={markEzIoNotApplicable}
-                aria-label="Mark all EZ-IO items as PASS (N/A)"
-                className="rounded-lg border border-sky-500/50 bg-sky-950/30 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-sky-200 transition hover:border-sky-400/60 hover:bg-sky-950/50"
+                onClick={() => markSectionPass(section.sectionName)}
+                className="rounded-lg border border-emerald-500/50 bg-emerald-950/30 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-emerald-200 transition hover:bg-emerald-950/50"
               >
-                N/A
+                {section.items.length > 0 && section.items.every((item) => statusByItem.get(item.id) === "checked") ? "Remove Pass" : "Mark All Pass"}
               </button>
-            ) : null}
+              {section.sectionName === "EZ-IO" ? (
+                <button
+                  type="button"
+                  onClick={markEzIoNotApplicable}
+                  aria-label="Mark all EZ-IO items as PASS (N/A)"
+                  className="rounded-lg border border-sky-500/50 bg-sky-950/30 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-sky-200 transition hover:border-sky-400/60 hover:bg-sky-950/50"
+                >
+                  N/A
+                </button>
+              ) : null}
+            </div>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
             {section.items.map((item) => {
               const status = statusByItem.get(item.id);
-              const isPass = status === "pass";
+              const isPass = status === "checked";
               const isExpired = status === "expired";
-              const stateLabel = isPass ? "PASS" : isExpired ? "EXPIRED" : "TAP TO MARK";
+              const isMissing = status === "missing";
+              const stateLabel = isPass ? "PASS" : isExpired ? "EXPIRED" : isMissing ? "MISSING" : "TAP TO MARK";
               return (
                 <button
                   key={item.id}
                   type="button"
-                  aria-pressed={isPass || isExpired}
-                  aria-label={`${item.itemLabel}: ${isPass ? "marked PASS" : isExpired ? "marked EXPIRED" : "mark PASS"}`}
+                  aria-pressed={isPass || isExpired || isMissing}
+                  aria-label={`${item.itemLabel}: ${stateLabel}. Tap to change status.`}
                   onClick={() => toggleItem(item.id)}
                   className={`rounded-lg border p-2.5 text-left transition sm:rounded-xl sm:p-4 ${
                     isPass
                       ? "border-emerald-500/60 bg-emerald-950/40 ring-1 ring-emerald-500/40"
                       : isExpired
                         ? "border-red-500/60 bg-red-950/40 ring-1 ring-red-500/40"
-                        : "border-white/10 bg-[#1b1b1b] hover:border-white/25"
+                        : isMissing
+                          ? "border-amber-500/60 bg-amber-950/40 ring-1 ring-amber-500/40"
+                          : "border-white/10 bg-[#1b1b1b] hover:border-white/25"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -237,7 +258,9 @@ export default function DrugBoxChecklistWorkspace({ box }: DrugBoxChecklistWorks
                           ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-200"
                           : isExpired
                             ? "border-red-500/50 bg-red-950/40 text-red-200"
-                            : "border-white/15 bg-white/[0.03] text-neutral-400"
+                            : isMissing
+                              ? "border-amber-500/50 bg-amber-950/40 text-amber-200"
+                              : "border-white/15 bg-white/[0.03] text-neutral-400"
                       }`}
                     >
                       {stateLabel}

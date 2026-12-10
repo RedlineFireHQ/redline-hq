@@ -10,6 +10,43 @@ export type CurrentMember = {
   role: CurrentMemberRole;
 };
 
+type MemberRow = Record<string, unknown>;
+
+/**
+ * Prefer the exact department saved for this authenticated user. If that
+ * selection is absent or stale, use a unique administrator membership as the
+ * account's default; never guess between multiple administrator memberships.
+ */
+export function selectCurrentMemberRow(
+  rows: MemberRow[],
+  activeDepartmentId: string,
+): MemberRow | null {
+  if (activeDepartmentId) {
+    const selectedRow = rows.find(
+      (row) =>
+        typeof row.department_id === "string" &&
+        row.department_id === activeDepartmentId,
+    );
+
+    if (selectedRow) {
+      return selectedRow;
+    }
+  }
+
+  // Prefer a unique administrator department when the browser has no valid
+  // selection (for example, after signing out of another department account).
+  const administratorRows = rows.filter(
+    (row) => typeof row.role === "string" && row.role.trim().toLowerCase() === "administrator",
+  );
+  if (administratorRows.length === 1) {
+    return administratorRows[0];
+  }
+
+  // A single membership is always unambiguous. Multiple admin memberships
+  // remain fail-closed rather than selecting the wrong tenant.
+  return rows.length === 1 ? rows[0] : null;
+}
+
 function normalizeRole(value: unknown): CurrentMemberRole {
   if (typeof value !== "string") {
     return "firefighter";
@@ -37,61 +74,47 @@ export async function getCurrentMember(
 
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
 
   const authUserId = typeof user?.id === "string" ? user.id : "";
   const email = user?.email?.trim() ?? "";
 
-  if (!authUserId && !email) {
+  // Authenticated tenant resolution must be tied to the immutable Supabase
+  // user id. Do not fall back to an email match: email is not a tenant key.
+  if (authError || !authUserId) {
     return null;
   }
 
-  let rows: Record<string, unknown>[] = [];
-  let error: unknown = null;
+  const { data, error } = await supabase
+    .from("members")
+    .select("id, department_id, first_name, last_name, role")
+    .eq("auth_user_id", authUserId)
+    .eq("active", true)
+    .order("department_id", { ascending: true });
 
-  if (authUserId) {
-    const authUserLookup = await supabase
-      .from("members")
-      .select("id, department_id, first_name, last_name, role")
-      .eq("auth_user_id", authUserId)
-      .order("department_id", { ascending: true });
-
-    rows = (authUserLookup.data as Record<string, unknown>[] | null) ?? [];
-    error = authUserLookup.error;
-  }
-
-  if (rows.length === 0 && email) {
-    const emailFallbackLookup = await supabase
-      .from("members")
-      .select("id, department_id, first_name, last_name, role")
-      .eq("email", email)
-      .order("department_id", { ascending: true });
-
-    rows = (emailFallbackLookup.data as Record<string, unknown>[] | null) ?? [];
-    error = emailFallbackLookup.error;
-  }
-
-  if (error || rows.length === 0) {
+  if (error) {
     return null;
   }
 
-  const selectedRow =
-    activeDepartmentId && rows.length > 1
-      ? rows.find((row) => typeof row.department_id === "string" && row.department_id === activeDepartmentId) ?? rows[0]
-      : rows[0];
+  const rows = (data as MemberRow[] | null) ?? [];
+  const row = selectCurrentMemberRow(rows, activeDepartmentId);
 
-  const row = selectedRow;
+  // Multiple administrator memberships remain fail-closed; the account's
+  // unique administrator department is the automatic default when available.
+  if (!row) {
+    return null;
+  }
+
   const firstName = typeof row.first_name === "string" ? row.first_name.trim() : "";
   const lastName = typeof row.last_name === "string" ? row.last_name.trim() : "";
   const fullName = `${firstName} ${lastName}`.trim();
-
-  const normalizedRole = normalizeRole(row.role);
 
   return {
     id: typeof row.id === "string" ? row.id : String(row.id ?? ""),
     departmentId:
       typeof row.department_id === "string" ? row.department_id : null,
     name: fullName || email,
-    role: normalizedRole,
+    role: normalizeRole(row.role),
   };
 }

@@ -29,6 +29,18 @@ type Inserted = { table: string; rows: Row[] };
 function createMock(tables: Record<string, Row[]>) {
   const inserted: Inserted[] = [];
   const rpcCalls: Array<{ name: string; args: unknown }> = [];
+  // The production data layer resolves stable UI keys against department-owned
+  // UUID checklist rows before it writes an inspection snapshot.
+  tables.drug_box_checklist_items ??= getDrugTemplateItems().map((item, index) => ({
+    id: `db-item-${index}`,
+    department_id: RED_OAK,
+    section_name: item.sectionName,
+    item_label: item.itemLabel,
+    required_quantity: item.requiredQuantity,
+    source_quantity_text: item.sourceQuantityText,
+    display_order: index,
+    is_active: true,
+  }));
 
   class Builder {
     private readonly table: string;
@@ -183,6 +195,26 @@ test("DRUGDB4. checked/unchecked states are recorded exactly (snapshot fidelity)
   assert.equal(byItem.get(template[0].itemLabel), true);
   assert.equal(byItem.get(template[5].itemLabel), true);
   assert.equal(byItem.get(template[1].itemLabel), false);
+  const statusByItem = new Map(resultsInsert.rows.map((r) => [r.item_label_snapshot, r.result_status]));
+  assert.equal(statusByItem.get(template[0].itemLabel), "checked");
+  assert.equal(statusByItem.get(template[1].itemLabel), "missing");
+});
+
+test("DRUGDB4a. expired drug-box items are persisted distinctly", async () => {
+  const mock = createMock({ drug_boxes: [box("b114", RED_OAK, "114")] });
+  const expiredId = template[2].id;
+  await createDrugInspection(mock.client, RED_OAK, {
+    ...inputFor("b114", "114", new Set()),
+    expiredItemIds: new Set([expiredId]),
+  });
+  const resultsInsert = mock.inserted.find((i) => i.table === "drug_box_checklist_results");
+  assert.ok(resultsInsert);
+  const expired = resultsInsert.rows.find((r) => r.item_label_snapshot === template[2].itemLabel);
+  assert.ok(expired, "expired result must be present in the saved snapshot");
+  // The snapshot stores the department-owned database UUID, not the UI display key.
+  assert.equal(expired?.checklist_item_id, "db-item-2");
+  assert.equal(expired?.result_status, "expired");
+  assert.equal(expired?.is_checked, false);
 });
 
 test("DRUGDB5. multiple inspections for a squad create separate records (no overwrite)", async () => {

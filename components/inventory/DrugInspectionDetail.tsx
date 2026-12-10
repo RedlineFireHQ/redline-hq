@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { DrugInspectionRecord } from "@/lib/drug-boxes/data";
+import EmsContainerReplacementPanel from "@/components/inventory/EmsContainerReplacementPanel";
 
 function formatDateTime(value: string) {
   const parsed = new Date(value);
@@ -32,10 +33,10 @@ export default function DrugInspectionDetail({ inspection }: { inspection: DrugI
           </p>
         </div>
         <Link
-          href="/inventory/ems-drug-box"
+          href="/inventory/ems-bags"
           className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-zinc-100 transition hover:bg-white/[0.08]"
         >
-          Back to Drug Boxes
+          Back to EMS Bags
         </Link>
       </div>
 
@@ -96,10 +97,14 @@ export default function DrugInspectionDetail({ inspection }: { inspection: DrugI
                 className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                   item.checked
                     ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-200"
-                    : "border-white/10 bg-white/[0.03] text-neutral-300"
+                    : item.resultStatus === "expired"
+                      ? "border-red-500/40 bg-red-950/30 text-red-200"
+                      : item.resultStatus === "missing"
+                        ? "border-amber-500/40 bg-amber-950/30 text-amber-200"
+                        : "border-white/10 bg-white/[0.03] text-neutral-300"
                 }`}
               >
-                {item.checked ? "PASS" : "EXPIRED"}
+                {item.resultStatus === "expired" ? "EXPIRED" : item.resultStatus === "missing" ? "MISSING" : item.checked ? "PASS" : "NOT PRESENT"}
               </span>
             </div>
           ))}

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import MobileWeatherPanel from "@/components/mobile/MobileWeatherPanel";
 import {
 	Activity,
 	ShieldCheck,
@@ -14,6 +15,7 @@ import {
 	FileText,
 	Gauge,
 	GraduationCap,
+	Users,
 	HeartPulse,
 	Map as MapIcon,
 	Shield,
@@ -179,6 +181,8 @@ const quickActions: CardItem[] = [
 	{ label: "SCBA Inspection", icon: ShieldCheck },
 	{ label: "Pre-Plans", icon: MapIcon },
 	{ label: "EMS Supplies", icon: HeartPulse },
+	{ label: "EMS Bag Check", icon: ClipboardCheck },
+	{ label: "Log Meeting", icon: Users },
 	{ label: "Gas Monitor Calibration", icon: Gauge },
 	{ label: "Ladder Inspections", icon: Wrench },
 	{ label: "Rope Inspections", icon: Activity },
@@ -807,10 +811,12 @@ export default async function MobilePage() {
 								key={item.label}
 								label={item.label}
 								Icon={item.icon}
-								href={item.label === "Daily Log" ? "/mobile/daily-log" : item.label === "Apparatus Checks" ? "/mobile/apparatus-checks" : item.label === "Pre-Plans" ? "/mobile/pre-plans" : item.label === "Log Training" ? "/mobile/training/new" : item.label === "SCBA Inspection" ? "/mobile/scba-inspections" : item.label === "EMS Supplies" ? "/mobile/ems-supplies" : item.label === "Gas Monitor Calibration" ? "/mobile/gas-monitor-calibration" : item.label === "Ladder Inspections" ? "/mobile/ladder-inspections" : item.label === "Rope Inspections" ? "/mobile/rope-inspections" : item.label === "Hose Testing" ? "/mobile/hose-testing" : item.label === "Inventory" ? "/mobile/inventory" : item.label === "Department Readiness" ? "/mobile/department-readiness" : item.label === "Deficiencies" ? "/mobile/deficiencies" : item.label === "Maintenance" ? "/mobile/maintenance" : item.label === "Documents" ? "/mobile/documents" : item.label === "Reports" ? "/mobile/reports" : undefined}
+								href={item.label === "Daily Log" ? "/mobile/daily-log" : item.label === "Apparatus Checks" ? "/mobile/apparatus-checks" : item.label === "Pre-Plans" ? "/mobile/pre-plans" : item.label === "Log Training" ? "/mobile/training/new" : item.label === "SCBA Inspection" ? "/mobile/scba-inspections" : item.label === "EMS Supplies" ? "/mobile/ems-supplies" : item.label === "EMS Bag Check" ? "/mobile/ems-bag-check" : item.label === "Log Meeting" ? "/mobile/meetings/new" : item.label === "Gas Monitor Calibration" ? "/mobile/gas-monitor-calibration" : item.label === "Ladder Inspections" ? "/mobile/ladder-inspections" : item.label === "Rope Inspections" ? "/mobile/rope-inspections" : item.label === "Hose Testing" ? "/mobile/hose-testing" : item.label === "Inventory" ? "/mobile/inventory" : item.label === "Department Readiness" ? "/mobile/department-readiness" : item.label === "Deficiencies" ? "/mobile/deficiencies" : item.label === "Maintenance" ? "/mobile/maintenance" : item.label === "Documents" ? "/mobile/documents" : item.label === "Reports" ? "/mobile/reports" : undefined}
 							/>
 						))}
 					</div>
+
+					<MobileWeatherPanel />
 				</div>
 
 			</div>

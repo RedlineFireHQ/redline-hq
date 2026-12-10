@@ -2,12 +2,14 @@ import PageLayout from "@/components/layout/PageLayout";
 import DepartmentRoleSelector from "@/components/personnel/DepartmentRoleSelector";
 import EditMemberButton from "@/components/personnel/EditMemberButton";
 import MemberReadinessCard from "@/components/personnel/MemberReadinessCard";
+import MaskFitHistory from "@/components/personnel/MaskFitHistory";
 import PersonnelEmsTracksSection from "@/components/personnel/PersonnelEmsTracksSection";
 import EmsContinuingEducationSection from "@/components/ems/EmsContinuingEducationSection";
 import { buildMemberEmsProgress } from "@/lib/ems/member-ems-progress";
 import PersonnelCertificationsSection from "@/components/personnel/PersonnelCertificationsSection";
 import RoleRequirementsSection from "@/components/personnel/RoleRequirementsSection";
 import CreateAuthAccountButton from "@/components/personnel/CreateAuthAccountButton";
+import AddPhysicalButton from "@/components/personnel/AddPhysicalButton";
 import type { AppPermissionOption } from "@/lib/app-permissions";
 import { department } from "@/lib/department";
 import { buildCertificationTypeMetaById } from "@/lib/ems/authoritative-certifications";
@@ -116,6 +118,7 @@ type MemberTrainingEventRow = {
   is_ems_training: boolean;
   ems_core_topic: string | null;
   ems_needs_review: boolean;
+  status?: string | null;
 };
 
 type MemberApprovedOutsideTrainingRow = {
@@ -153,7 +156,7 @@ type EmsTrackRow = {
 type MemberTrainingHistoryItem = {
   id: string;
   title: string;
-  source: "department_event" | "outside_submission";
+  source: "department_event" | "outside_submission" | "assigned_training";
   categoryName: string;
   completedAt: string;
   startTimeValue: string | null;
@@ -635,6 +638,8 @@ export default async function PersonnelProfilePage({
     active: typeof row.active === "boolean" ? row.active : true,
   }));
 
+  const departmentRoleName = departmentRoles.find((role) => role.id === String(member.department_role_id))?.name?.trim() || "No department role assigned";
+
   const certificationTypes: CertificationTypeRow[] = (certificationTypesData ?? []).map((row) => ({
     id: String(row.id),
     name: typeof row.name === "string" ? row.name : "",
@@ -743,6 +748,7 @@ export default async function PersonnelProfilePage({
       is_ems_training: row.is_ems_training === true,
       ems_core_topic: typeof row.ems_core_topic === "string" ? row.ems_core_topic : null,
       ems_needs_review: row.ems_needs_review === true,
+      status: typeof row.status === "string" ? row.status : null,
     }));
 
   const readinessRequirements: ReadinessRequirementRow[] = (readinessRequirementsData ?? []) as ReadinessRequirementRow[];
@@ -777,7 +783,7 @@ export default async function PersonnelProfilePage({
   if (attendedEventIds.length > 0) {
     const { data: trainingEventsData, error: trainingEventsError } = await supabase
       .from("training_events")
-      .select("id, title, category_id, starts_at, hours_credit, training_type, instructor_name, location, is_ems_training, ems_core_topic, ems_needs_review")
+      .select("id, title, category_id, starts_at, hours_credit, training_type, instructor_name, location, is_ems_training, ems_core_topic, ems_needs_review, status")
       .eq("department_id", currentMember.departmentId)
       .in("id", attendedEventIds)
       .order("starts_at", { ascending: false });
@@ -801,6 +807,7 @@ export default async function PersonnelProfilePage({
       is_ems_training: row.is_ems_training === true,
       ems_core_topic: typeof row.ems_core_topic === "string" ? row.ems_core_topic : null,
       ems_needs_review: row.ems_needs_review === true,
+      status: typeof row.status === "string" ? row.status : null,
     }));
   }
 
@@ -868,7 +875,30 @@ export default async function PersonnelProfilePage({
     };
   });
 
-  const trainingHistory: MemberTrainingHistoryItem[] = [...eventHistoryItems, ...outsideHistoryItems].sort(
+  const assignmentById = new Map(trainingAssignments.map((assignment) => [assignment.id, assignment]));
+  const assignedTrainingHistoryItems: MemberTrainingHistoryItem[] = approvedAssignmentMembers.flatMap((member) => {
+    const assignment = assignmentById.get(member.training_assignment_id);
+    const completedAt = member.completed_at ?? member.updated_at ?? member.created_at;
+    if (!assignment || !completedAt) return [];
+    const earnedHours = parseHours(member.hours_earned) ?? 0;
+    const hours = earnedHours > 0 ? earnedHours : (parseHours(assignment.hours_credit) ?? 0);
+    return [{
+      id: `assignment-${member.training_assignment_id}`,
+      title: assignment.title,
+      source: "assigned_training" as const,
+      categoryName: assignment.category_id
+        ? trainingCategoryLookup.get(assignment.category_id) ?? "Uncategorized"
+        : "Uncategorized",
+      completedAt,
+      startTimeValue: null,
+      hoursCredit: hours,
+      trainingMethod: "Assigned Training",
+      instructorName: null,
+      location: null,
+    }];
+  });
+
+  const trainingHistory: MemberTrainingHistoryItem[] = [...eventHistoryItems, ...outsideHistoryItems, ...assignedTrainingHistoryItems].sort(
     (left, right) => new Date(right.completedAt).getTime() - new Date(left.completedAt).getTime(),
   );
 
@@ -905,7 +935,7 @@ export default async function PersonnelProfilePage({
   const memberDepartmentRoleId = typeof member.department_role_id === "string" ? member.department_role_id : null;
   const departmentRoleById = new Map(departmentRoles.map((row) => [row.id, row.name]));
 
-  const assignmentById = new Map(trainingAssignments.map((row) => [row.id, row]));
+  const assignmentByIdForCompliance = new Map(trainingAssignments.map((row) => [row.id, row]));
   // Calendar-year boundary shared by every surface labeled annual/"This Year".
   const profileYearPrefix = `${new Date().getUTCFullYear()}-`;
   const inProfileYear = (value: string | null | undefined) => typeof value === "string" && value.startsWith(profileYearPrefix);
@@ -1039,7 +1069,7 @@ export default async function PersonnelProfilePage({
         </h1>
 
         <p className="mt-2 text-2xl text-neutral-400">
-          {rank}
+          {departmentRoleName}
         </p>
       </div>
 
@@ -1073,6 +1103,7 @@ export default async function PersonnelProfilePage({
 
             <p>
               <strong>Hire / Start Date:</strong> {hireStartDate ? formatDateOnly(hireStartDate) : "-"}
+              {hasPersonnelAccess ? <AddPhysicalButton memberId={String(member.id)} /> : null}
             </p>
 
             <p>
@@ -1154,6 +1185,7 @@ export default async function PersonnelProfilePage({
               warnings={emsProgress.visibleWarnings}
               unclassifiedCount={emsProgress.unclassifiedRecordIds.length}
               emptyMessage="No EMS continuing education tracks are configured for this member."
+              compact
             />
           </div>
         </>
@@ -1166,7 +1198,7 @@ export default async function PersonnelProfilePage({
             <p className="mt-2 text-sm text-neutral-400">
               Completed training records for this member.
             </p>
-            {trainingHistory.length > 6 ? (
+            {trainingHistory.length > 3 ? (
               <p className="mt-1 text-xs text-neutral-400">Scroll within the history list to view older records.</p>
             ) : null}
           </div>
@@ -1183,7 +1215,7 @@ export default async function PersonnelProfilePage({
           </div>
         ) : (
           <div
-            className="mt-5 max-h-[60vh] overflow-auto rounded-xl border border-neutral-800 bg-[#111111] md:max-h-[336px]"
+            className="mt-5 max-h-[60vh] overflow-auto overscroll-contain rounded-xl border border-neutral-800 bg-[#111111] md:max-h-[336px]"
             role="region"
             aria-labelledby="training-history-heading"
             tabIndex={0}
@@ -1208,7 +1240,7 @@ export default async function PersonnelProfilePage({
                     <tr key={record.id} className="border-b border-neutral-800 transition hover:bg-neutral-800/40">
                       <td className="px-4 py-3 font-medium text-white">{record.title}</td>
                       <td className="px-4 py-3 text-sm text-neutral-200">
-                        {record.source === "outside_submission" ? "Outside" : "Department"}
+                        {record.source === "outside_submission" ? "Outside" : record.source === "assigned_training" ? "Assigned Training" : "Department"}
                       </td>
                       <td className="px-4 py-3 text-sm text-neutral-200">{record.categoryName}</td>
                       <td className="px-4 py-3 text-sm text-neutral-200">{formatDateOnly(record.completedAt)}</td>
@@ -1244,6 +1276,8 @@ export default async function PersonnelProfilePage({
           </div>
         )}
       </div>
+
+      <MaskFitHistory departmentId={currentMember.departmentId} memberId={id} />
 
       <div className="mt-6">
         <RoleRequirementsSection

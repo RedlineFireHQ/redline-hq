@@ -95,6 +95,7 @@ type TrainingEventRow = {
   ems_needs_review: boolean;
   ems_provider_name: string | null;
   ems_course_definition_id: string | null;
+  status: string;
 };
 
 type OutsideSubmissionRow = {
@@ -224,6 +225,22 @@ function toTrackProfileInput(
   };
 }
 
+function isSourceWithinTrackCycle(
+  source: Pick<AllocationSource, "occurredAt">,
+  profile: EmsTrackProfileInput | null,
+) {
+  if (!profile?.cycleStartDate || !profile.expirationDate) {
+    return false;
+  }
+
+  const occurredAt = getDateKey(source.occurredAt);
+  const cycleStart = getDateKey(profile.cycleStartDate);
+  const cycleEnd = getDateKey(profile.expirationDate);
+
+  return occurredAt !== null && cycleStart !== null && cycleEnd !== null
+    && occurredAt >= cycleStart && occurredAt <= cycleEnd;
+}
+
 function makeSourceKey(sourceType: SourceType, sourceRecordId: string) {
   return `${sourceType}:${sourceRecordId}`;
 }
@@ -259,8 +276,17 @@ export function buildEmsAutoAllocationPlan(input: BuildAllocationPlanInput): Bui
     hours: roundHours(source.hours),
     coreTopic: source.coreTopic,
     needsReview: source.needsReview,
-    eligibleForIowa: true,
-    eligibleForNremt: true,
+    // Readiness and persisted allocations must use the same member-specific
+    // renewal window. Keep the source itself for history, but do not let an
+    // out-of-cycle event contribute to either track's current CE totals.
+    eligibleForIowa:
+      input.iowaProfile !== null &&
+      isSourceWithinTrackCycle(source, input.iowaProfile) &&
+      isTopicApplicableToTrack(source.coreTopic, "iowa", input.iowaProfile.level),
+    eligibleForNremt:
+      input.nremtProfile !== null &&
+      isSourceWithinTrackCycle(source, input.nremtProfile) &&
+      isTopicApplicableToTrack(source.coreTopic, "nremt", input.nremtProfile.level),
     pediatricTagged: false,
   }));
 
@@ -278,7 +304,13 @@ export function buildEmsAutoAllocationPlan(input: BuildAllocationPlanInput): Bui
     const iowaComponentId = input.iowaRefs.componentByCode.get("core") ?? null;
 
     for (const source of input.sources) {
-      if (source.needsReview || !input.iowaProfile || !isTopicApplicableToTrack(source.coreTopic, "iowa", input.iowaProfile.level) || source.hours <= 0) {
+      if (
+        source.needsReview ||
+        !input.iowaProfile ||
+        !isSourceWithinTrackCycle(source, input.iowaProfile) ||
+        !isTopicApplicableToTrack(source.coreTopic, "iowa", input.iowaProfile.level) ||
+        source.hours <= 0
+      ) {
         continue;
       }
 
@@ -312,6 +344,7 @@ export function buildEmsAutoAllocationPlan(input: BuildAllocationPlanInput): Bui
 
     const autoCreditableSources = input.sources
       .filter(isAutoCreditableSource)
+      .filter((source) => isSourceWithinTrackCycle(source, input.nremtProfile))
       .filter((source) => isTopicApplicableToTrack(source.coreTopic, "nremt", nremtLevel))
       .sort((left, right) => {
         const leftKey = `${left.occurredAt}-${left.sourceType}-${left.sourceRecordId}`;
@@ -584,7 +617,7 @@ async function loadMemberEmsSources(
     const { data: eventsData, error: eventsError } = await supabase
       .from("training_events")
       .select(
-        "id, title, starts_at, hours_credit, category_id, is_ems_training, ems_core_topic, ems_needs_review, ems_provider_name, ems_course_definition_id",
+        "id, title, starts_at, hours_credit, category_id, is_ems_training, ems_core_topic, ems_needs_review, ems_provider_name, ems_course_definition_id, status",
       )
       .eq("department_id", departmentId)
       .in("id", eventIds);
@@ -605,6 +638,7 @@ async function loadMemberEmsSources(
       ems_provider_name: typeof row.ems_provider_name === "string" ? row.ems_provider_name : null,
       ems_course_definition_id:
         typeof row.ems_course_definition_id === "string" ? row.ems_course_definition_id : null,
+      status: typeof row.status === "string" ? row.status : "scheduled",
     }));
   }
 
@@ -613,7 +647,7 @@ async function loadMemberEmsSources(
   const attendanceSources: AllocationSource[] = [];
   for (const attendance of attendanceRows) {
     const event = eventById.get(attendance.training_event_id);
-    if (!event || event.is_ems_training !== true) {
+    if (!event || event.is_ems_training !== true || event.status !== "completed") {
       continue;
     }
 

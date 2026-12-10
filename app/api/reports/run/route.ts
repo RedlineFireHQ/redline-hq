@@ -1,8 +1,9 @@
 import { getCurrentMember } from "@/lib/current-member";
-import { hasDepartmentPermission } from "@/lib/member-permissions";
+import { canManagePersonnel, hasDepartmentPermission } from "@/lib/member-permissions";
 import { runReport } from "@/lib/reports/server-runner";
 import type { ReportRunRequest } from "@/lib/reports/types";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { RED_OAK_FIRE_DEPARTMENT_ID } from "@/lib/red-oak-ems-competency";
 
 function jsonResponse(payload: unknown, status = 200): Response {
 	return new Response(JSON.stringify(payload), {
@@ -90,6 +91,27 @@ export async function POST(request: Request) {
 			return jsonResponse(
 				{ ok: false, errorCode: "INVALID_INPUT", error: "Invalid report request payload." },
 				400,
+			);
+		}
+
+		if (payload.category === "physicals") {
+			const hasPersonnelAccess = await canManagePersonnel(
+				supabase,
+				currentMember.departmentId,
+				currentMember.role,
+			);
+			if (!hasPersonnelAccess) {
+				return jsonResponse(
+					{ ok: false, errorCode: "FORBIDDEN", error: "You do not have permission to view physical records." },
+					403,
+				);
+			}
+		}
+
+		if (payload.category === "red-oak-ems-competency" && currentMember.departmentId !== RED_OAK_FIRE_DEPARTMENT_ID) {
+			return jsonResponse(
+				{ ok: false, errorCode: "FORBIDDEN", error: "This report is available only to Red Oak Fire Department." },
+				403,
 			);
 		}
 

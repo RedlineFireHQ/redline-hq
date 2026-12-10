@@ -13,6 +13,7 @@ import type {
   PediatricTemplateItemRow,
 } from "@/lib/pediatric-bags/data";
 import { evaluatePediatricCompletion } from "@/lib/readiness/pediatric-bag-completion";
+import EmsContainerReplacementPanel from "@/components/inventory/EmsContainerReplacementPanel";
 
 type PediatricBagChecklistWorkspaceProps = {
   departmentId: string;
@@ -22,6 +23,7 @@ type PediatricBagChecklistWorkspaceProps = {
   currentMemberId: string;
   items: PediatricTemplateItemRow[];
   progressRows: PediatricProgressRow[];
+  expiredItems: Array<{ itemLabel: string; expirationDate: string }>;
   availableMembers: PediatricParticipant[];
 };
 
@@ -37,6 +39,7 @@ export default function PediatricBagChecklistWorkspace({
   currentMemberId,
   items,
   progressRows: _progressRows,
+  expiredItems,
   availableMembers,
 }: PediatricBagChecklistWorkspaceProps) {
   const router = useRouter();
@@ -48,10 +51,12 @@ export default function PediatricBagChecklistWorkspace({
   const [progressState, setProgressState] = useState<PediatricProgressRow[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingItemId, setSavingItemId] = useState<string | null>(null);
+  const [savingSectionName, setSavingSectionName] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
   const [completionMessage, setCompletionMessage] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [replacementInspectionId, setReplacementInspectionId] = useState<string | null>(null);
 
   // Create/get the in-progress check session on mount so personnel can be added
   // before completion and so completion reuses the same session.
@@ -161,21 +166,41 @@ export default function PediatricBagChecklistWorkspace({
     setSavingItemId(null);
   }
 
-  // Toggle a card: clicking cycles the item through EXPIRED → PASS → clear.
-  // EXPIRED marks the item expired (documented); PASS marks it present. The
-  // Toggle a card: first click marks PASS (green), second click marks EXPIRED
-  // (red), third click returns to PASS. The item starts unselected; the first
-  // click always selects PASS. The snapshot is captured from this session's
-  // state at completion time.
-  function toggleItem(itemId: string) {
-    const current = statusByItemId.get(itemId) ?? null;
-    if (current === "checked") {
-      // PASS → EXPIRED.
-      void saveItemStatus(itemId, "expired");
+  async function markSectionPass(sectionName: string, sectionItems: PediatricTemplateItemRow[]) {
+    if (savingSectionName || savingItemId) return;
+    setSaveError(null);
+    setSavingSectionName(sectionName);
+    const allPass = sectionItems.length > 0 && sectionItems.every((item) => statusByItemId.get(item.id) === "checked");
+    if (allPass) {
+      const ids = sectionItems.map((item) => item.id);
+      const { error } = await supabase.from("pediatric_bag_checklist_progress")
+        .delete().eq("department_id", departmentId).eq("pediatric_bag_id", bagId)
+        .eq("member_id", currentMemberId).eq("status", "checked").in("checklist_item_id", ids);
+      if (error) setSaveError(error.message || "Unable to remove Pass marks from this section.");
+      else setProgressState((current) => current.filter((row) => !ids.includes(row.checklistItemId) || row.status !== "checked"));
+      setSavingSectionName(null);
       return;
     }
-    // EXPIRED or unselected → PASS.
-    void saveItemStatus(itemId, "checked");
+    const results = await Promise.all(sectionItems.map((item) => supabase.from("pediatric_bag_checklist_progress").upsert({
+      department_id: departmentId, pediatric_bag_id: bagId, member_id: currentMemberId,
+      checklist_item_id: item.id, status: "checked", note: null,
+    }, { onConflict: "department_id,pediatric_bag_id,member_id,checklist_item_id" })));
+    const failed = results.find((result) => result.error);
+    if (failed?.error) setSaveError(failed.error.message || "Unable to mark this section as Pass.");
+    else setProgressState((current) => {
+      const next = new Map(current.map((row) => [row.checklistItemId, row]));
+      for (const item of sectionItems) next.set(item.id, { checklistItemId: item.id, status: "checked" });
+      return Array.from(next.values());
+    });
+    setSavingSectionName(null);
+  }
+
+  // Each tap cycles PASS → EXPIRED → MISSING → PASS.
+  function toggleItem(itemId: string) {
+    const current = statusByItemId.get(itemId) ?? null;
+    const nextStatus: PediatricItemStatus =
+      current === null ? "checked" : current === "checked" ? "expired" : current === "expired" ? "missing" : "checked";
+    void saveItemStatus(itemId, nextStatus);
   }
 
   async function completeCheck() {
@@ -189,11 +214,12 @@ export default function PediatricBagChecklistWorkspace({
     const unresolvedCount = items.filter(
       (item) => item.isRequired && item.requiredQuantity === null,
     ).length;
-    const expiredCount = items.filter(
-      (item) => statusByItemId.get(item.id) === "expired",
-    ).length;
+    const attentionCount = items.filter((item) => {
+      const status = statusByItemId.get(item.id);
+      return status === "expired" || status === "missing";
+    }).length;
     const derivedStatus: "ready" | "needs_attention" =
-      uncheckedCount > 0 || unresolvedCount > 0 || expiredCount > 0 ? "needs_attention" : "ready";
+      uncheckedCount > 0 || unresolvedCount > 0 || attentionCount > 0 || expiredItems.length > 0 ? "needs_attention" : "ready";
 
     // Reuse the session created on mount so personnel added during this check
     // are recorded on the same session/inspection.
@@ -235,17 +261,30 @@ export default function PediatricBagChecklistWorkspace({
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-500">Pediatric Bag Checklist</p>
           <h1 className="mt-2 text-4xl font-black tracking-tight text-white">Pediatric Bag {bagLabel}</h1>
           <p className="mt-2 text-sm text-neutral-300">
-            Inspector: {inspectorName}. Mark each item individually. Use Deficiency when an item is short or missing.
+            Inspector: {inspectorName}. Tap each item to cycle PASS, EXPIRED, and MISSING.
           </p>
         </div>
 
         <Link
-          href="/inventory/ems-pediatric-bags"
+          href="/inventory/ems-bags"
           className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-zinc-100 transition hover:bg-white/[0.08]"
         >
-          Back to Pediatric Bags
+          Back to EMS Bags
         </Link>
       </div>
+
+      {expiredItems.length > 0 ? (
+        <div role="alert" className="rounded-xl border border-red-500/50 bg-red-950/30 px-4 py-3">
+          <p className="text-sm font-bold text-red-200">Expired supplies found</p>
+          <ul className="mt-2 space-y-1 text-sm text-red-100">
+            {expiredItems.map((entry, index) => (
+              <li key={entry.itemLabel + entry.expirationDate + index}>
+                {entry.itemLabel} — expired {new Date(entry.expirationDate + "T00:00:00").toLocaleDateString()}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {unresolvedQuantityCount > 0 ? (
         <div className="rounded-xl border border-orange-500/40 bg-orange-950/20 px-4 py-3">
@@ -267,7 +306,13 @@ export default function PediatricBagChecklistWorkspace({
 
       {groupedItems.map((group) => (
         <section key={group.sectionName} className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-5">
-          <h2 className="text-xl font-bold text-white">{group.sectionName}</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xl font-bold text-white">{group.sectionName}</h2>
+            <button type="button" disabled={!!savingSectionName || !!savingItemId || group.items.length === 0} onClick={() => void markSectionPass(group.sectionName, group.items)}
+              className="min-h-9 rounded-lg border border-emerald-500/50 bg-emerald-950/30 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-emerald-200 disabled:opacity-50">
+              {savingSectionName === group.sectionName ? "Saving..." : group.items.every((item) => statusByItemId.get(item.id) === "checked") ? "Remove Pass" : "Mark All Pass"}
+            </button>
+          </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
             {group.items.map((item) => {
@@ -277,15 +322,16 @@ export default function PediatricBagChecklistWorkspace({
 
               const isPass = currentStatus === "checked";
               const isExpired = currentStatus === "expired";
-              const stateLabel = isPass ? "PASS" : isExpired ? "EXPIRED" : "TAP TO MARK";
+              const isMissing = currentStatus === "missing";
+              const stateLabel = isPass ? "PASS" : isExpired ? "EXPIRED" : isMissing ? "MISSING" : "TAP TO MARK";
 
               return (
                 <button
                   key={item.id}
                   type="button"
-                  disabled={isSaving}
-                  aria-pressed={isPass || isExpired}
-                  aria-label={`${item.itemLabel}: ${isPass ? "marked PASS" : isExpired ? "marked EXPIRED" : "mark EXPIRED"}`}
+                  disabled={isSaving || !!savingSectionName}
+                  aria-pressed={isPass || isExpired || isMissing}
+                  aria-label={`${item.itemLabel}: ${stateLabel}. Tap to change status.`}
                   onClick={() => {
                     toggleItem(item.id);
                   }}
@@ -294,7 +340,9 @@ export default function PediatricBagChecklistWorkspace({
                       ? "border-emerald-500/60 bg-emerald-950/40 ring-1 ring-emerald-500/40"
                       : isExpired
                         ? "border-red-500/60 bg-red-950/40 ring-1 ring-red-500/40"
-                        : "border-white/10 bg-[#1b1b1b] hover:border-white/25"
+                        : isMissing
+                          ? "border-amber-500/60 bg-amber-950/40 ring-1 ring-amber-500/40"
+                          : "border-white/10 bg-[#1b1b1b] hover:border-white/25"
                   } disabled:cursor-not-allowed disabled:opacity-60`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -305,7 +353,9 @@ export default function PediatricBagChecklistWorkspace({
                           ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-200"
                           : isExpired
                             ? "border-red-500/50 bg-red-950/40 text-red-200"
-                            : "border-white/15 bg-white/[0.03] text-neutral-400"
+                            : isMissing
+                              ? "border-amber-500/50 bg-amber-950/40 text-amber-200"
+                              : "border-white/15 bg-white/[0.03] text-neutral-400"
                       }`}
                     >
                       {stateLabel}

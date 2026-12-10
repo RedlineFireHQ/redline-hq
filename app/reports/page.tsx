@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 import ReportsWorkspace from "@/components/reports/ReportsWorkspace";
 import { getCurrentMember } from "@/lib/current-member";
-import { hasDepartmentPermission } from "@/lib/member-permissions";
+import { canManagePersonnel, hasDepartmentPermission } from "@/lib/member-permissions";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { RED_OAK_FIRE_DEPARTMENT_ID } from "@/lib/red-oak-ems-competency";
 
 type ReportMemberOption = {
   id: string;
@@ -58,6 +59,12 @@ export default async function ReportsPage() {
     redirect("/");
   }
 
+  const canViewPhysicals = await canManagePersonnel(
+    supabase,
+    currentMember.departmentId,
+    currentMember.role,
+  );
+
   let departmentName: string | null = null;
   let members: ReportMemberOption[] = [];
   let trainingCategories: ReportTrainingCategoryOption[] = [];
@@ -73,9 +80,11 @@ export default async function ReportsPage() {
   let inspectionGroundLadders: ReportInspectionItemOption[] = [];
   let emsEquipment: Array<{ id: string; name: string; equipment_number?: string | null; equipment_type?: string | null; status?: string | null; location?: string | null }> = [];
   let emsSupplies: Array<{ id: string; name: string; item_category?: string | null; status?: string | null; location?: string | null }> = [];
+  let pediatricBags: Array<{ id: string; name: string }> = [];
+  let drugBoxes: Array<{ id: string; name: string }> = [];
   let initialLookupError: string | null = null;
   if (currentMember?.departmentId) {
-    const [departmentResult, membersResult, categoriesResult, certificationsResult, apparatusResult, inspectionMembersResult, departmentRoleResult, emsEquipmentResult, emsSuppliesResult, fireHoseResult, scbaCylindersResult, scbaPacksResult, gasMonitorsResult, ropeItemsResult, groundLaddersResult] = await Promise.all([
+    const [departmentResult, membersResult, categoriesResult, certificationsResult, apparatusResult, inspectionMembersResult, departmentRoleResult, emsEquipmentResult, emsSuppliesResult, fireHoseResult, scbaCylindersResult, scbaPacksResult, gasMonitorsResult, ropeItemsResult, groundLaddersResult, pediatricBagsResult, drugBoxesResult] = await Promise.all([
       supabase
         .from("departments")
         .select("name")
@@ -155,6 +164,8 @@ export default async function ReportsPage() {
         .select("id, ladder_number")
         .eq("department_id", currentMember.departmentId)
         .order("ladder_number", { ascending: true }),
+      supabase.from("pediatric_bags").select("id, bag_label, display_name").eq("department_id", currentMember.departmentId).order("bag_label", { ascending: true }),
+      supabase.from("drug_boxes").select("id, squad_number, display_name").eq("department_id", currentMember.departmentId).order("squad_number", { ascending: true }),
     ]);
 
     const lookupErrors = [
@@ -173,6 +184,8 @@ export default async function ReportsPage() {
       { label: "gas monitor inspection items", error: gasMonitorsResult.error },
       { label: "rope inspection items", error: ropeItemsResult.error },
       { label: "ground ladder inspection items", error: groundLaddersResult.error },
+      { label: "pediatric bags", error: pediatricBagsResult.error },
+      { label: "drug boxes", error: drugBoxesResult.error },
     ];
     const failedLookup = lookupErrors.find((item) => item.error);
     if (failedLookup) {
@@ -289,6 +302,19 @@ export default async function ReportsPage() {
       })
       .filter((row) => row.id.length > 0 && row.name.length > 0);
 
+    pediatricBags = (pediatricBagsResult.data ?? []).map((row) => ({
+      id: String(row.id),
+      name: typeof row.bag_label === "string" && row.bag_label.trim() ? row.bag_label.trim() : (typeof row.display_name === "string" ? row.display_name.trim() : ""),
+    })).filter((row) => row.id && row.name);
+
+    drugBoxes = (drugBoxesResult.data ?? []).map((row) => ({
+      id: String(row.id),
+      name: typeof row.squad_number === "string" && row.squad_number.trim() ? row.squad_number.trim() : (typeof row.display_name === "string" ? row.display_name.trim() : ""),
+    })).filter((row) => row.id && row.name);
+
+    pediatricBags = (pediatricBagsResult.data ?? []).map((row) => ({ id: String(row.id), name: typeof row.bag_label === "string" && row.bag_label.trim() ? row.bag_label.trim() : (typeof row.display_name === "string" ? row.display_name.trim() : "") })).filter((row) => row.id && row.name);
+    drugBoxes = (drugBoxesResult.data ?? []).map((row) => ({ id: String(row.id), name: typeof row.squad_number === "string" && row.squad_number.trim() ? row.squad_number.trim() : (typeof row.display_name === "string" ? row.display_name.trim() : "") })).filter((row) => row.id && row.name);
+
     inspectionGroundLadders = (groundLaddersResult.data ?? [])
       .map((row) => ({
         id: String(row.id),
@@ -320,6 +346,8 @@ export default async function ReportsPage() {
   return (
     <ReportsWorkspace
       isAuthenticated={Boolean(currentMember?.departmentId)}
+      isRedOakDepartment={currentMember.departmentId === RED_OAK_FIRE_DEPARTMENT_ID}
+      canViewPhysicals={canViewPhysicals}
       departmentName={departmentName}
       members={members}
       trainingCategories={trainingCategories}
@@ -335,6 +363,8 @@ export default async function ReportsPage() {
       inspectionGroundLadders={inspectionGroundLadders}
       emsEquipment={emsEquipment}
       emsSupplies={emsSupplies}
+      pediatricBags={pediatricBags}
+      drugBoxes={drugBoxes}
       initialError={initialLookupError}
     />
   );

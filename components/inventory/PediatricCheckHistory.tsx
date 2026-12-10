@@ -43,7 +43,8 @@ export default function PediatricCheckHistory({ inspections, canDelete = false }
       {inspections.length === 0 ? (
         <p className="mt-4 text-sm text-neutral-400">No pediatric bag checks recorded yet.</p>
       ) : (
-        <ul className="mt-4 space-y-2">
+        <div className="mt-4 max-h-[420px] overflow-y-auto overscroll-contain pr-1">
+        <ul className="space-y-2">
           {inspections.map((inspection) => (
             <li key={inspection.id} className="flex items-stretch gap-2">
               <Link
@@ -68,6 +69,7 @@ export default function PediatricCheckHistory({ inspections, canDelete = false }
             </li>
           ))}
         </ul>
+      </div>
       )}
     </section>
   );

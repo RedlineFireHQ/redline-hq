@@ -209,6 +209,9 @@ export default async function DailyCheckPage({
   }
 
   const currentMember = await getCurrentMember(supabase);
+  if (!apparatus || !currentMember || apparatus.department_id !== currentMember.departmentId) {
+    redirect("/apparatus");
+  }
 
   let inspectorName = "Unknown Inspector";
   let currentMemberId: string | null = null;
@@ -527,7 +530,7 @@ export default async function DailyCheckPage({
       .maybeSingle(),
     supabase
       .from("apparatus_inspection_checklist_items")
-      .select("id, is_required")
+      .select("id, section_name, is_required")
       .eq("department_id", apparatus?.department_id ?? "")
       .eq("apparatus_id", id)
       .eq("is_active", true),
@@ -546,10 +549,11 @@ export default async function DailyCheckPage({
     typeof apparatus?.checklist_required_override === "boolean"
       ? apparatus.checklist_required_override
       : checklistSettingRow?.require_checklist === true;
-  const checklistItems = ((checklistItemRowsData ?? []) as Array<{ id: string; is_required: boolean }>).map(
+  const isSaturdayInDepartmentTimeZone = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short" }).format(new Date()) === "Sat";
+  const checklistItems = ((checklistItemRowsData ?? []) as Array<{ id: string; section_name: string | null; is_required: boolean }>).map(
     (row) => ({
       id: row.id,
-      isRequired: row.is_required === true,
+      isRequired: row.is_required === true || (isSaturdayInDepartmentTimeZone && row.section_name?.trim().toLowerCase() === "saturday only"),
     }),
   );
   const checklistProgressRows = ((checklistProgressRowsData ?? []) as Array<{ checklist_item_id: string; status: string }>).map(
@@ -688,6 +692,7 @@ export default async function DailyCheckPage({
       environmentBackgroundUrl="/branding/images/apparatuspageimage.png"
       environmentBackgroundPosition="left center"
     >
+      {activeCheckSessionId ? <ApparatusCheckExitGuard sessionId={activeCheckSessionId} /> : null}
       <div className="mx-auto max-w-3xl space-y-8">
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.3em] text-red-500">

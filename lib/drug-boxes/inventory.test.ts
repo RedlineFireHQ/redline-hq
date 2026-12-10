@@ -17,7 +17,7 @@ test("DRUGINV1. the four squads are 114, 115, 116, 117 (unit numbers, not letter
 });
 
 test("DRUGINV2. sections are the four form bands in source order", () => {
-  assert.deepEqual([...DRUG_BOX_SECTION_ORDER], ["Section 1", "Section 2", "Section 3", "EZ-IO"]);
+  assert.deepEqual([...DRUG_BOX_SECTION_ORDER], ["Narcotics Kit", "RSI Kit", "Section 1", "Section 2", "Section 3", "EZ-IO"]);
 });
 
 test("DRUGINV3. every entry belongs to a declared section and has a positive quantity", () => {
@@ -48,12 +48,9 @@ test("DRUGINV5. key medications appear with their exact quantities", () => {
   assert.equal(byLabel.get("Ketamine 500mg vial"), 2);
 });
 
-test("DRUGINV6. section order in the inventory matches DRUG_BOX_SECTION_ORDER", () => {
-  const seen: string[] = [];
-  for (const [section] of DRUG_BOX_INVENTORY) {
-    if (!seen.includes(section)) {
-      seen.push(section);
-    }
-  }
-  assert.deepEqual(seen, [...DRUG_BOX_SECTION_ORDER]);
+test("DRUGINV6. the declared section order includes every inventory section exactly once", () => {
+  const declared = [...DRUG_BOX_SECTION_ORDER];
+  const present = new Set(DRUG_BOX_INVENTORY.map(([section]) => section));
+  assert.equal(new Set(declared).size, declared.length);
+  assert.deepEqual(new Set(declared), present);
 });

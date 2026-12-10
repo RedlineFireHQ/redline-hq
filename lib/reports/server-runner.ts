@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { department } from "@/lib/department";
-import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import {
 	calculateEmsReadiness,
 	type EmsManualAllocation,
@@ -17,8 +16,12 @@ import {
 import { getCertificationStatus } from "@/lib/readiness/member-readiness";
 import { isWithinCertificationCycle } from "@/lib/ems/member-ems-progress";
 import { parseOutsideSubmissionNotes } from "@/lib/training/outside-submission-notes";
+import { getTrainingComplianceBucketByCategoryId } from "@/lib/training/compliance-buckets";
+import { ISO_TRAINING_CLASSIFICATIONS, getFacilityIsoCreditLevel } from "@/lib/training/iso-training";
 import { buildDateRangeFromPreset, buildUtcBoundsForDateRange, formatReportPeriodLabel, parseDateOnly } from "@/lib/reports/date-range";
 import { runInventoryReport } from "@/lib/reports/inventory-report";
+import { runScbaMaskFitReport } from "@/lib/reports/scba-mask-fit-report";
+import { runRedOakEmsCompetencyReport } from "@/lib/reports/red-oak-ems-competency-report";
 import { hydrostaticDueDate } from "@/lib/scba-hydro/date";
 import { getReportSourceConfig } from "@/lib/reports/registry";
 import type {
@@ -140,6 +143,7 @@ type TrainingAssignmentRow = {
 type TrainingCategoryRow = {
 	id: string;
 	name: string | null;
+	compliance_bucket?: string | null;
 };
 
 type TrainingRecord = {
@@ -1748,8 +1752,11 @@ async function runEmsReport(
 	fromIso: string,
 	toExclusiveIso: string,
 ): Promise<ReportRunResponse> {
-	const searchTerm = normalizeText(request.searchTerm).toLowerCase();
 	const reportType = normalizeText(request.filters.report_type).toLowerCase() || "supplies";
+	if (["pediatric-bag-complete", "drug-box-complete", "drug-box-narcotics", "drug-box-rsi"].includes(reportType)) {
+		return runInspectionsReport(request, context, source, fromIso, toExclusiveIso);
+	}
+	const searchTerm = normalizeText(request.searchTerm).toLowerCase();
 	const memberFilter = normalizeText(request.filters.member_id);
 	const trainingCategoryFilter = normalizeText(request.filters.training_category_id);
 	const equipmentIdFilter = normalizeText(request.filters.equipment_id);
@@ -2253,7 +2260,7 @@ async function runEmsReport(
 		};
 	}
 
-	const [equipmentQuery, suppliesQuery, supplyUsageQuery, certificationQuery, membersQuery, trainingCategoriesQuery, attendanceQuery, outsideQuery] = await Promise.all([
+	const [equipmentQuery, suppliesQuery, certificationQuery, membersQuery, trainingCategoriesQuery, attendanceQuery, outsideQuery] = await Promise.all([
 		context.supabase
 			.from("ems_equipment")
 			.select("id, equipment_name, equipment_type, manufacturer, model, serial_number, equipment_number, status, location, placed_in_service_date, notes, created_at, updated_at")
@@ -2264,12 +2271,6 @@ async function runEmsReport(
 			.select("id, item_name, item_category, unit_of_measure, custom_unit_of_measure, quantity_on_hand, reorder_threshold, critical_threshold, target_quantity, location, notes, status, qr_identifier, created_at, updated_at")
 			.eq("department_id", context.departmentId)
 			.order("item_name", { ascending: true }),
-		context.supabase
-			.from("ems_supply_transaction_items")
-			.select("supply_item_id, quantity_delta, transaction:ems_supply_transactions!inner(occurred_at, transaction_type)")
-			.eq("department_id", context.departmentId)
-			.gte("transaction.occurred_at", fromIso)
-			.lt("transaction.occurred_at", toExclusiveIso),
 		context.supabase
 			.from("member_certifications")
 			.select("id, member_id, certification_id, certificate_number, issued_at, expires_at, notes")
@@ -2298,12 +2299,11 @@ async function runEmsReport(
 			.eq("status", "approved"),
 	]);
 
-	if (equipmentQuery.error || suppliesQuery.error || supplyUsageQuery.error || certificationQuery.error || membersQuery.error || trainingCategoriesQuery.error || attendanceQuery.error || outsideQuery.error) {
+	if (equipmentQuery.error || suppliesQuery.error || certificationQuery.error || membersQuery.error || trainingCategoriesQuery.error || attendanceQuery.error || outsideQuery.error) {
 		return buildError(
 			"QUERY_ERROR",
 			equipmentQuery.error?.message ||
 				suppliesQuery.error?.message ||
-				supplyUsageQuery.error?.message ||
 				certificationQuery.error?.message ||
 				membersQuery.error?.message ||
 				trainingCategoriesQuery.error?.message ||
@@ -2356,48 +2356,6 @@ async function runEmsReport(
 
 	const eventById = new Map((eventQuery.data ?? []).map((row) => [row.id, row]));
 
-	const usageBySupplyId = new Map<string, {
-		usedQuantity: number;
-		checkoutEvents: number;
-		restockQuantity: number;
-		netDelta: number;
-	}>();
-
-	for (const usage of (supplyUsageQuery.data ?? []) as Array<{
-		supply_item_id: string;
-		quantity_delta: number | string | null;
-		transaction: { occurred_at: string | null; transaction_type: string | null } | Array<{ occurred_at: string | null; transaction_type: string | null }> | null;
-	}>) {
-		const supplyItemId = normalizeText(usage.supply_item_id);
-		if (!supplyItemId) {
-			continue;
-		}
-
-		const transaction = normalizeRelation<{ occurred_at: string | null; transaction_type: string | null }>(usage.transaction);
-		const transactionType = normalizeText(transaction?.transaction_type);
-		const quantityDelta = parseNullableNumber(usage.quantity_delta) ?? 0;
-
-		const aggregate = usageBySupplyId.get(supplyItemId) ?? {
-			usedQuantity: 0,
-			checkoutEvents: 0,
-			restockQuantity: 0,
-			netDelta: 0,
-		};
-
-		aggregate.netDelta += quantityDelta;
-
-		if (transactionType === "Checkout" && quantityDelta < 0) {
-			aggregate.usedQuantity += Math.abs(quantityDelta);
-			aggregate.checkoutEvents += 1;
-		}
-
-		if ((transactionType === "Restock" || transactionType === "Return") && quantityDelta > 0) {
-			aggregate.restockQuantity += quantityDelta;
-		}
-
-		usageBySupplyId.set(supplyItemId, aggregate);
-	}
-
 	const rows: Array<ReportRow & { sortKey?: number | string }> = [];
 
 	for (const equipment of (equipmentQuery.data ?? []) as Array<{ id: string; equipment_name: string | null; equipment_type: string | null; manufacturer: string | null; model: string | null; serial_number: string | null; equipment_number: string | null; status: string | null; location: string | null; placed_in_service_date: string | null; notes: string | null; created_at: string | null; updated_at: string | null }>) {
@@ -2434,26 +2392,14 @@ async function runEmsReport(
 		}
 		const supplyStatusValue = normalizeText(supply.status) || "Unknown";
 		const normalizedSupplyStatus = supplyStatusValue.toLowerCase();
-		const categoryValue = normalizeText(supply.item_category) || "Supply";
 		const quantityOnHand = parseNullableNumber(supply.quantity_on_hand) ?? 0;
 		const reorderThreshold = parseNullableNumber(supply.reorder_threshold) ?? 0;
 		const criticalThreshold = parseNullableNumber(supply.critical_threshold);
-		const targetQuantity = parseNullableNumber(supply.target_quantity);
 		const stockLevel = classifySupplyStockLevel({
 			quantityOnHand,
 			reorderThreshold,
 			criticalThreshold,
 		});
-		const usageAggregate = usageBySupplyId.get(supply.id) ?? {
-			usedQuantity: 0,
-			checkoutEvents: 0,
-			restockQuantity: 0,
-			netDelta: 0,
-		};
-		const averageUsagePerDay = usageAggregate.usedQuantity > 0
-			? usageAggregate.usedQuantity / Math.max(1, Math.ceil((new Date(toExclusiveIso).getTime() - new Date(fromIso).getTime()) / 86400000))
-			: 0;
-		const estimatedDaysRemaining = averageUsagePerDay > 0 ? quantityOnHand / averageUsagePerDay : null;
 		if (supplyIdFilter && supplyIdFilter !== "all" && supply.id !== supplyIdFilter) {
 			continue;
 		}
@@ -2467,22 +2413,13 @@ async function runEmsReport(
 			rows.push({
 				record_type: "Supply",
 				source_id: supply.id,
-				used_in_period: usageAggregate.usedQuantity,
-				checkout_events_in_period: usageAggregate.checkoutEvents,
 				member_name: "-",
 				item_name: normalizeText(supply.item_name) || "Unknown Supply",
-				category_name: categoryValue,
-				status: `${supplyStatusValue} (${stockLevel.replaceAll("_", " ")})`,
-				date: formatDateOnlyLabel(supply.updated_at ?? supply.created_at ?? null),
-				location: normalizeText(supply.location) || "-",
-				hours: `${formatQuantity(quantityOnHand)} on hand | used ${formatQuantity(usageAggregate.usedQuantity)} in period`,
-				expires_at: [
-					`reorder ${formatQuantity(reorderThreshold)}`,
-					`critical ${criticalThreshold === null ? "-" : formatQuantity(criticalThreshold)}`,
-					targetQuantity === null ? null : `target ${formatQuantity(targetQuantity)}`,
-					usageAggregate.checkoutEvents > 0 ? `avg/day ${formatQuantity(averageUsagePerDay)}` : null,
-					estimatedDaysRemaining === null ? null : `est days left ${formatQuantity(estimatedDaysRemaining)}`,
-				].filter(Boolean).join(" | "),
+				status: supplyStatusValue,
+				stock_level: stockLevel.replaceAll("_", " ").replace(/\b\w/g, (character) => character.toUpperCase()),
+				quantity_on_hand: formatQuantity(quantityOnHand),
+				reorder_threshold: formatQuantity(reorderThreshold),
+				critical_threshold: criticalThreshold === null ? "—" : formatQuantity(criticalThreshold),
 				sortKey: getComparableTimestamp(supply.updated_at || supply.created_at) ?? 0,
 			});
 		}
@@ -2586,7 +2523,7 @@ async function runEmsReport(
 
 	const filteredRows = rows
 		.filter((row) => {
-			if (!isWithinUtcRange(String(row.date ?? ""), fromIso, toExclusiveIso) && row.date !== "-" && row.date !== "No Expiration") {
+			if (!includeSupplies && !isWithinUtcRange(String(row.date ?? ""), fromIso, toExclusiveIso) && row.date !== "-" && row.date !== "No Expiration") {
 				return false;
 			}
 			return true;
@@ -2606,84 +2543,71 @@ async function runEmsReport(
 	}, 0);
 
 	const filteredSupplyRows = filteredRows.filter((row) => row.record_type === "Supply");
-	const lowOrWorseSupplyCount = filteredSupplyRows.filter((row) => {
-		const normalizedStatus = String(row.status ?? "").toLowerCase();
-		return normalizedStatus.includes("low") || normalizedStatus.includes("critical") || normalizedStatus.includes("out of stock");
-	}).length;
-	const totalUsedInPeriod = filteredSupplyRows.reduce((total, row) => {
-		if (typeof row.used_in_period === "number") {
-			return total + row.used_in_period;
-		}
 
-		if (typeof row.hours !== "string") {
-			return total;
-		}
-		const match = row.hours.match(/used\s+(-?\d+(?:\.\d+)?)/i);
-		if (!match) {
-			return total;
-		}
-		const parsed = Number.parseFloat(match[1]);
-		return Number.isFinite(parsed) ? total + parsed : total;
-	}, 0);
-	const totalCheckoutEventsInPeriod = filteredSupplyRows.reduce((total, row) => {
-		if (typeof row.checkout_events_in_period === "number") {
-			return total + row.checkout_events_in_period;
-		}
-
-		return total;
-	}, 0);
-
-	const summary = [
-		...(includeSupplies
-			? [
-				{ label: "Supply Items", value: String(filteredSupplyRows.length) },
-				{ label: "Low/Critical/Out", value: String(lowOrWorseSupplyCount) },
-				{ label: "Total Used In Period", value: formatQuantity(totalUsedInPeriod) },
-				{ label: "Checkout Events In Period", value: String(totalCheckoutEventsInPeriod) },
-			]
-			: [
-				{ label: "Records", value: String(filteredRows.length) },
-				{ label: "Training Hours", value: `${formatHoursValue(totalHours)} hrs` },
-			]
-		),
-	];
+	const outOfStockSupplyCount = filteredSupplyRows.filter((row) => String(row.stock_level ?? "").toLowerCase() === "out of stock").length;
+	const summary = includeSupplies
+		? [
+			{ label: "Supply Items", value: String(filteredSupplyRows.length) },
+			{ label: "Out of Stock", value: String(outOfStockSupplyCount) },
+		]
+		: [
+			{ label: "Records", value: String(filteredRows.length) },
+			{ label: "Training Hours", value: `${formatHoursValue(totalHours)} hrs` },
+		];
 
 	const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
 	const page = Math.max(1, Number(request.page) || 1);
 	const offset = (page - 1) * pageSize;
-	const pagedRows = filteredRows.slice(offset, offset + pageSize).map((row) => ({
-		record_type: row.record_type,
-		member_name: row.member_name,
-		item_name: row.item_name,
-		category_name: row.category_name,
-		status: row.status,
-		date: row.date,
-		location: row.location,
-		hours: row.hours,
-		expires_at: row.expires_at,
-	}));
+	const pagedRows: ReportRow[] = includeSupplies
+		? filteredRows.slice(offset, offset + pageSize).map((row) => ({
+			record_type: "Supply",
+			item_name: row.item_name,
+			status: row.status,
+			stock_level: row.stock_level,
+			quantity_on_hand: row.quantity_on_hand,
+			reorder_threshold: row.reorder_threshold,
+			critical_threshold: row.critical_threshold,
+		}))
+		: filteredRows.slice(offset, offset + pageSize).map((row) => ({
+			record_type: row.record_type,
+			member_name: row.member_name,
+			item_name: row.item_name,
+			category_name: row.category_name,
+			status: row.status,
+			date: row.date,
+			location: row.location,
+			hours: row.hours,
+			expires_at: row.expires_at,
+		}));
 
 	return {
 		ok: true,
 		comingSoon: false,
 		source: {
 			key: source.key,
-			name: source.name,
-			description: source.description,
+			name: includeSupplies ? "EMS Supplies" : source.name,
+			description: includeSupplies ? "Current EMS supply inventory and stock levels." : source.description,
 		},
 		departmentName: context.departmentName,
 		generatedAt: new Date().toISOString(),
 		period: {
 			from: request.dateRange.from,
 			to: request.dateRange.to,
-			label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to),
-			basisLabel: includeSupplies
-				? "Supply Usage Date (Checkout/Restock/Return Transaction Occurred At)"
-				: "EMS Activity Date",
+			label: includeSupplies ? "Current Inventory" : formatReportPeriodLabel(request.dateRange.from, request.dateRange.to),
+			basisLabel: includeSupplies ? "Current Stock Snapshot" : "EMS Activity Date",
 		},
-		filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm),
+		filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm).filter((filter) => !includeSupplies || !["Report Type", "Report Scope"].includes(filter.label)),
 		summary,
-		columns: source.columns,
+		columns: includeSupplies
+			? [
+				{ key: "item_name", label: "Supply Item" },
+				{ key: "status", label: "Status" },
+				{ key: "stock_level", label: "Stock Level" },
+				{ key: "quantity_on_hand", label: "On Hand" },
+				{ key: "reorder_threshold", label: "Reorder At" },
+				{ key: "critical_threshold", label: "Critical Level" },
+			]
+			: source.columns,
 		rows: pagedRows,
 		totalRows: filteredRows.length,
 		page,
@@ -2708,6 +2632,106 @@ async function runInspectionsReport(
 	const groundLadderFilter = normalizeText(request.filters.ground_ladder_id);
 	const inspectionResultFilter = normalizeText(request.filters.inspection_result).toLowerCase();
 	const dueStatusFilter = normalizeText(request.filters.due_status).toLowerCase();
+	if (reportType === "pediatric-bag-items" || reportType === "drug-box-items" || reportType === "pediatric-bag-expired" || reportType === "drug-box-expired" || reportType === "pediatric-bag-complete" || reportType === "drug-box-complete" || reportType === "drug-box-narcotics" || reportType === "drug-box-rsi") {
+		const pediatric = reportType === "pediatric-bag-items" || reportType === "pediatric-bag-expired" || reportType === "pediatric-bag-complete";
+		const sectionFilter = reportType === "drug-box-narcotics" ? "Narcotics Kit" : reportType === "drug-box-rsi" ? "RSI Kit" : "";
+		const inspectionTable = pediatric ? "pediatric_bag_inspections" : "drug_box_inspections";
+		const resultTable = pediatric ? "pediatric_bag_checklist_results" : "drug_box_checklist_results";
+		const assetTable = pediatric ? "pediatric_bags" : "drug_boxes";
+		const inspectionQuery = await context.supabase.from(inspectionTable).select("*")
+			.eq("department_id", context.departmentId).gte("created_at", fromIso).lt("created_at", toExclusiveIso)
+			.order("created_at", { ascending: false });
+		if (inspectionQuery.error) return buildError("QUERY_ERROR", inspectionQuery.error.message || "Unable to load EMS bag inspection history.");
+		const inspections = (inspectionQuery.data ?? []) as Array<Record<string, unknown>>;
+		const ids = inspections.map((row) => String(row.id));
+		const assetIds = Array.from(new Set(inspections.map((row) => String(row[pediatric ? "pediatric_bag_id" : "drug_box_id"]))));
+		const memberIds = Array.from(new Set(inspections.map((row) => String(row.member_id ?? "")).filter(Boolean)));
+		const [resultsQuery, assetsQuery, membersQuery] = await Promise.all([
+			ids.length ? context.supabase.from(resultTable).select(pediatric
+				? "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, result_status, expiration_snapshot, item_order"
+				: "inspection_id, section_name_snapshot, item_label_snapshot, required_quantity_snapshot, is_checked, result_status, expiration_snapshot, item_order")
+				.eq("department_id", context.departmentId).in("inspection_id", ids).order("item_order", { ascending: true })
+				: Promise.resolve({ data: [], error: null }),
+			assetIds.length ? context.supabase.from(assetTable).select(pediatric ? "id, bag_label, display_name" : "id, squad_number, display_name")
+				.eq("department_id", context.departmentId).in("id", assetIds) : Promise.resolve({ data: [], error: null }),
+			memberIds.length ? context.supabase.from("members").select("id, first_name, last_name").eq("department_id", context.departmentId).in("id", memberIds)
+				: Promise.resolve({ data: [], error: null }),
+		]);
+		if (resultsQuery.error || assetsQuery.error || membersQuery.error) return buildError("QUERY_ERROR", resultsQuery.error?.message || assetsQuery.error?.message || membersQuery.error?.message || "Unable to load EMS checklist details.");
+		const assetById = new Map(((assetsQuery.data ?? []) as Array<Record<string, string>>).map((row) => [row.id, row]));
+		const memberById = new Map(((membersQuery.data ?? []) as MemberNameRow[]).map((row) => [row.id, formatMemberName(row)]));
+		const inspectionById = new Map(inspections.map((row) => [String(row.id), row]));
+		const assetFilter = normalizeText(request.filters[pediatric ? "bag_label" : "squad_number"]);
+		const statusFilter = normalizeText(request.filters.item_status).toLowerCase();
+		const rows: ReportRow[] = ((resultsQuery.data ?? []) as Array<Record<string, unknown>>).flatMap((item) => {
+			const inspection = inspectionById.get(String(item.inspection_id));
+			if (!inspection) return [];
+			const assetId = String(inspection[pediatric ? "pediatric_bag_id" : "drug_box_id"]);
+			const asset = assetById.get(assetId);
+			if (!asset) return [];
+			const assetLabel = pediatric ? String(asset.bag_label ?? asset.display_name) : String(asset.squad_number ?? asset.display_name);
+			if (assetFilter && assetFilter !== "all" && assetLabel !== assetFilter) return [];
+			const savedSection = normalizeText(item.section_name_snapshot).toLowerCase();
+			const expectedSection = sectionFilter.toLowerCase();
+			const expectedSectionWithoutKit = expectedSection.replace(/ kit$/, "");
+			if (sectionFilter && savedSection !== expectedSection && savedSection !== expectedSectionWithoutKit) return [];
+			const expirationSnapshot = Array.isArray(item.expiration_snapshot) ? item.expiration_snapshot as Array<Record<string, unknown>> : [];
+			const expiredDates = expirationSnapshot
+				.filter((entry) => typeof entry?.expiration_date === "string"
+					&& /^\d{4}-\d{2}-\d{2}$/.test(entry.expiration_date)
+					&& entry.expiration_date < String(inspection.created_at ?? "").slice(0, 10))
+				.map((entry) => String(entry.expiration_date));
+			const hasExpiredSnapshot = expiredDates.length > 0;
+			const rawStatus = hasExpiredSnapshot
+				? "expired"
+				: pediatric
+					? normalizeText(item.result_status).toLowerCase()
+					: normalizeText(item.result_status).toLowerCase() || (item.is_checked === true ? "checked" : "missing");
+			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus === "needs_review" ? "Needs Review" : rawStatus || "Unknown";
+			if ((reportType === "pediatric-bag-expired" || reportType === "drug-box-expired") && rawStatus !== "expired") return [];
+			if (statusFilter === "problem" && rawStatus !== "expired" && rawStatus !== "missing") return [];
+			if (statusFilter && statusFilter !== "all" && statusFilter !== "problem" && rawStatus !== statusFilter) return [];
+			const inspector = memberById.get(String(inspection.member_id ?? "")) ?? "Unknown";
+			const dateLabel = formatDateTimeLabel(String(inspection.created_at ?? ""));
+			const searchable = [assetLabel, item.section_name_snapshot, item.item_label_snapshot, statusLabel, inspector].join(" ").toLowerCase();
+			if (searchTerm && !searchable.includes(searchTerm)) return [];
+			return [{
+				inspection_date: dateLabel,
+				equipment: pediatric ? `Pediatric Bag ${assetLabel}` : `Drug Box ${assetLabel}`,
+				unit_number: String(inspection.unit_number ?? "-"),
+				box_lock_number: pediatric ? "-" : String(inspection.box_lock_number ?? "-"),
+				cs_lock_number: pediatric ? "-" : String(inspection.cs_lock_number ?? "-"),
+				ez_io_number: pediatric ? "-" : String(inspection.ez_io_number ?? "-"),
+				inspector,
+				section: String(item.section_name_snapshot ?? "-"),
+				checklist_item: String(item.item_label_snapshot ?? "-"),
+				required_quantity: item.required_quantity_snapshot == null ? "-" : String(item.required_quantity_snapshot),
+				expiration_date: expiredDates.sort()[0] ?? "-",
+				item_status: statusLabel,
+				inspection_id: String(inspection.id),
+			}];
+		});
+		const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+		const page = Math.max(1, Number(request.page) || 1);
+		const columns = [
+			{ key: "inspection_date", label: "Inspection Date" }, { key: "equipment", label: pediatric ? "Pediatric Bag" : "Drug Box" },
+			{ key: "unit_number", label: "Unit" }, { key: "box_lock_number", label: "Box Lock #" }, { key: "cs_lock_number", label: "CS Lock #" }, { key: "ez_io_number", label: "EZ-IO #" }, { key: "inspector", label: "Checked By" }, { key: "section", label: "Section" },
+			{ key: "checklist_item", label: "Checklist Item" }, { key: "required_quantity", label: "Required Qty" }, { key: "expiration_date", label: "Expiration Date" }, { key: "item_status", label: "Item Status" },
+		];
+		return {
+			ok: true, comingSoon: false, source: { key: source.key, name: source.name, description: source.description },
+			departmentName: context.departmentName, generatedAt: new Date().toISOString(),
+			period: { from: request.dateRange.from, to: request.dateRange.to, label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to), basisLabel: "Inspection Date" },
+			filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm),
+			summary: [
+				{ label: "Checklist Item Results", value: String(rows.length) },
+				{ label: "Expired", value: String(rows.filter((row) => row.item_status === "Expired").length) },
+				{ label: "Missing", value: String(rows.filter((row) => row.item_status === "Missing").length) },
+			],
+			columns, rows: rows.slice((page - 1) * pageSize, page * pageSize), totalRows: rows.length, page, pageSize,
+		};
+	}
+
 	const includeAllInspectionTypes = reportType === "all-inspections";
 	const includeFireHose = includeAllInspectionTypes || reportType === "fire-hose-testing";
 	const includeScbaCylinderHydro = includeAllInspectionTypes || reportType === "scba-cylinder-hydrostatic-testing";
@@ -3355,6 +3379,79 @@ async function runApparatusReport(
 		: reportType === "pump-testing"
 			? source.columns.filter((column) => pumpTestingColumnKeys.has(column.key))
 			: source.columns.filter((column) => overviewColumnKeys.has(column.key));
+
+	if (reportType === "checklist-items" || reportType === "expired-items" || reportType === "complete-checklist-items") {
+		const inspectionsQuery = await context.supabase
+			.from("apparatus_inspections")
+			.select("id, apparatus_id, member_id, created_at, status")
+			.eq("department_id", context.departmentId)
+			.gte("created_at", fromIso)
+			.lt("created_at", toExclusiveIso)
+			.order("created_at", { ascending: false });
+		if (inspectionsQuery.error) return buildError("QUERY_ERROR", inspectionsQuery.error.message || "Unable to load apparatus inspections.");
+		const inspections = (inspectionsQuery.data ?? []) as Array<{ id: string; apparatus_id: string; member_id: string | null; created_at: string; status: string | null }>;
+		const inspectionIds = inspections.map((row) => row.id);
+		const apparatusIdsForItems = Array.from(new Set(inspections.map((row) => row.apparatus_id)));
+		const [resultsQuery, apparatusForItemsQuery, membersForItemsQuery] = await Promise.all([
+			inspectionIds.length ? context.supabase.from("apparatus_inspection_checklist_results").select("inspection_id, apparatus_id, section_name_snapshot, item_label_snapshot, result_status, item_order").eq("department_id", context.departmentId).in("inspection_id", inspectionIds).order("item_order", { ascending: true }) : Promise.resolve({ data: [], error: null }),
+			apparatusIdsForItems.length ? context.supabase.from("apparatus").select("id, name").eq("department_id", context.departmentId).in("id", apparatusIdsForItems) : Promise.resolve({ data: [], error: null }),
+			Array.from(new Set(inspections.map((row) => row.member_id).filter((id): id is string => Boolean(id)))).length
+				? context.supabase.from("members").select("id, first_name, last_name").eq("department_id", context.departmentId).in("id", Array.from(new Set(inspections.map((row) => row.member_id).filter((id): id is string => Boolean(id)))))
+				: Promise.resolve({ data: [], error: null }),
+		]);
+		if (resultsQuery.error || apparatusForItemsQuery.error || membersForItemsQuery.error) {
+			return buildError("QUERY_ERROR", resultsQuery.error?.message || apparatusForItemsQuery.error?.message || membersForItemsQuery.error?.message || "Unable to load checklist item history.");
+		}
+		const apparatusNameById = new Map(((apparatusForItemsQuery.data ?? []) as Array<{ id: string; name: string }>).map((row) => [row.id, row.name]));
+		const memberById = new Map(((membersForItemsQuery.data ?? []) as MemberNameRow[]).map((row) => [row.id, formatMemberName(row)]));
+		const inspectionById = new Map(inspections.map((row) => [row.id, row]));
+		const itemStatusFilter = normalizeText(request.filters.item_status).toLowerCase();
+		const apparatusItemFilter = normalizeText(request.filters.apparatus_id);
+		const rows: ReportRow[] = ((resultsQuery.data ?? []) as Array<{ inspection_id: string; apparatus_id: string; section_name_snapshot: string; item_label_snapshot: string; result_status: string; item_order: number }>).flatMap((item) => {
+			const inspection = inspectionById.get(item.inspection_id);
+			if (!inspection || (apparatusItemFilter && apparatusItemFilter !== "all" && item.apparatus_id !== apparatusItemFilter)) return [];
+			const rawStatus = normalizeText(item.result_status).toLowerCase();
+			const statusLabel = rawStatus === "checked" ? "Present" : rawStatus === "not_applicable" ? "N/A" : rawStatus === "deficiency" ? "Deficiency" : rawStatus === "expired" ? "Expired" : rawStatus === "missing" ? "Missing" : rawStatus || "Unknown";
+			if (reportType === "expired-items" && rawStatus !== "expired") return [];
+			if (itemStatusFilter === "problem" && rawStatus !== "expired" && rawStatus !== "missing") return [];
+			if (itemStatusFilter && itemStatusFilter !== "all" && itemStatusFilter !== "problem" && rawStatus !== itemStatusFilter) return [];
+			const apparatusName = apparatusNameById.get(item.apparatus_id) ?? item.apparatus_id;
+			const inspector = inspection.member_id ? memberById.get(inspection.member_id) ?? "Unknown" : "Unknown";
+			const dateLabel = formatDateTimeLabel(inspection.created_at);
+			const searchable = [apparatusName, item.section_name_snapshot, item.item_label_snapshot, statusLabel, inspector, dateLabel].join(" ").toLowerCase();
+			if (searchTerm && !searchable.includes(searchTerm)) return [];
+			return [{
+				inspection_date: dateLabel,
+				apparatus_name: apparatusName,
+				inspector,
+				section: item.section_name_snapshot,
+				checklist_item: item.item_label_snapshot,
+				item_status: statusLabel,
+				inspection_status: inspection.status ?? "-",
+				inspection_id: inspection.id,
+			}];
+		});
+		const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+		const page = Math.max(1, Number(request.page) || 1);
+		const columns = [
+			{ key: "inspection_date", label: "Inspection Date" }, { key: "apparatus_name", label: "Apparatus" },
+			{ key: "inspector", label: "Checked By" }, { key: "section", label: "Section" },
+			{ key: "checklist_item", label: "Checklist Item" }, { key: "item_status", label: "Item Status" },
+			{ key: "inspection_status", label: "Overall Check" },
+		];
+		return {
+			ok: true, comingSoon: false, source: { key: source.key, name: source.name, description: source.description },
+			departmentName: context.departmentName, generatedAt: new Date().toISOString(),
+			period: { from: request.dateRange.from, to: request.dateRange.to, label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to), basisLabel: "Inspection Date" },
+			filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm),
+			summary: [
+				{ label: "Checklist Item Results", value: String(rows.length) },
+				{ label: "Expired", value: String(rows.filter((row) => row.item_status === "Expired").length) },
+				{ label: "Missing", value: String(rows.filter((row) => row.item_status === "Missing").length) },
+			],
+			columns, rows: rows.slice((page - 1) * pageSize, page * pageSize), totalRows: rows.length, page, pageSize,
+		};
+	}
 
 	const apparatusQuery = await context.supabase
 		.from("apparatus")
@@ -5158,6 +5255,155 @@ async function runPersonnelReport(
 	};
 }
 
+async function runPhysicalsReport(request: ReportRunRequest, context: ReportContext, source: ReportSourceConfig): Promise<ReportRunResponse> {
+	const memberFilter = normalizeText(request.filters.member_id);
+	const searchTerm = normalizeText(request.searchTerm).toLowerCase();
+	const query = await context.supabase
+		.from("member_physical_records")
+		.select("id, member_id, physical_date, location, doctor")
+		.eq("department_id", context.departmentId)
+		.gte("physical_date", request.dateRange.from)
+		.lte("physical_date", request.dateRange.to)
+		.order("physical_date", { ascending: false });
+
+	if (query.error) {
+		return buildError("QUERY_ERROR", query.error.message || "Unable to load member physical records.");
+	}
+
+	const physicalRows = (query.data ?? []) as Array<{
+		id: string;
+		member_id: string;
+		physical_date: string;
+		location: string;
+		doctor: string;
+	}>;
+	const memberIds = Array.from(new Set(physicalRows.map((record) => record.member_id)));
+	const membersQuery = memberIds.length
+		? await context.supabase
+				.from("members")
+				.select("id, first_name, last_name")
+				.eq("department_id", context.departmentId)
+				.in("id", memberIds)
+		: { data: [] as Array<{ id: string; first_name: string | null; last_name: string | null }>, error: null };
+
+	if (membersQuery.error) {
+		return buildError("QUERY_ERROR", membersQuery.error.message || "Unable to resolve physical record member names.");
+	}
+
+	const memberNameById = new Map(
+		((membersQuery.data ?? []) as Array<{ id: string; first_name: string | null; last_name: string | null }>).map((member) => [
+			member.id,
+			`${normalizeText(member.first_name)} ${normalizeText(member.last_name)}`.trim() || "Unknown Member",
+		]),
+	);
+	const records = physicalRows.map((record) => ({
+		...record,
+		memberName: memberNameById.get(record.member_id) ?? "Unknown Member",
+	})).filter((record) => {
+		if (memberFilter && memberFilter !== "all" && record.member_id !== memberFilter) return false;
+		if (!searchTerm) return true;
+		return [record.memberName, record.location, record.doctor].join(" ").toLowerCase().includes(searchTerm);
+	});
+
+	const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+	const page = Math.max(1, Number(request.page) || 1);
+	const offset = (page - 1) * pageSize;
+	const rows: ReportRow[] = records.slice(offset, offset + pageSize).map((record) => ({
+		member_name: record.memberName,
+		physical_date: formatDateOnlyLabel(record.physical_date),
+		location: normalizeText(record.location) || "-",
+		doctor: normalizeText(record.doctor) || "-",
+	}));
+
+	return {
+		ok: true,
+		comingSoon: false,
+		source: { key: source.key, name: source.name, description: source.description },
+		departmentName: context.departmentName,
+		generatedAt: new Date().toISOString(),
+		period: {
+			from: request.dateRange.from,
+			to: request.dateRange.to,
+			label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to),
+			basisLabel: "Physical Date",
+		},
+		filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm),
+		summary: [
+			{ label: "Physical Records", value: String(records.length) },
+			{ label: "Members With Records", value: String(new Set(records.map((record) => record.member_id)).size) },
+		],
+		columns: source.columns,
+		rows,
+		totalRows: records.length,
+		page,
+		pageSize,
+	};
+}
+
+async function runMeetingReport(request: ReportRunRequest, context: ReportContext, source: ReportSourceConfig): Promise<ReportRunResponse> {
+ const memberFilter=normalizeText(request.filters.member_id), searchTerm=normalizeText(request.searchTerm).toLowerCase();
+ const mq=await context.supabase.from("department_meetings").select("id,title,meeting_date,start_time,starts_at,duration_minutes,description").eq("department_id",context.departmentId).gte("meeting_date",request.dateRange.from).lte("meeting_date",request.dateRange.to).order("meeting_date",{ascending:false}).order("start_time",{ascending:false});
+ if(mq.error)return buildError("QUERY_ERROR",mq.error.message||"Unable to load department meetings.");
+ const meetings=(mq.data??[]) as Array<{id:string;title:string;meeting_date:string;start_time:string;starts_at:string;duration_minutes:number;description:string|null}>, ids=meetings.map(m=>m.id);
+ const aq=ids.length?await context.supabase.from("department_meeting_attendance").select("meeting_id,member_id").eq("department_id",context.departmentId).in("meeting_id",ids):{data:[] as Array<{meeting_id:string;member_id:string}>,error:null};
+ if(aq.error)return buildError("QUERY_ERROR",aq.error.message||"Unable to load meeting attendance.");
+ const attendance=(aq.data??[]) as Array<{meeting_id:string;member_id:string}>, memberIds=Array.from(new Set(attendance.map(a=>a.member_id)));
+ const nq=memberIds.length?await context.supabase.from("members").select("id,first_name,last_name").eq("department_id",context.departmentId).in("id",memberIds):{data:[] as MemberNameRow[],error:null};
+ if(nq.error)return buildError("QUERY_ERROR",nq.error.message||"Unable to resolve attendee names.");
+ const names=new Map(((nq.data??[]) as MemberNameRow[]).map(m=>[m.id,formatMemberName(m)]));
+ const rows=meetings.map((m)=>{const attendeeIds=attendance.filter(a=>a.meeting_id===m.id).map(a=>a.member_id);return {minutes:m.duration_minutes,attendeeIds,meeting_date:formatDateOnlyLabel(m.meeting_date),meeting_name:normalizeText(m.title)||"Department Meeting",start_time:new Date("1970-01-01T"+m.start_time).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}),duration_hours:formatHoursValue(m.duration_minutes/60),attendee_count:attendeeIds.length,attendees:attendeeIds.map(id=>names.get(id)??"Former Member").join(", ")||"None recorded",description:normalizeText(m.description)||"-"};}).filter(r=>(!memberFilter||memberFilter==="all"||r.attendeeIds.includes(memberFilter))&&(!searchTerm||[r.meeting_name,r.attendees,r.description].join(" ").toLowerCase().includes(searchTerm)));
+ const totalHours=rows.reduce((s,r)=>s+r.minutes/60,0), totalAttendance=rows.reduce((s,r)=>s+r.attendeeIds.length,0), pageSize=request.pageSize===0?Number.MAX_SAFE_INTEGER:Math.max(1,Math.min(Number(request.pageSize)||50,200)), page=Math.max(1,Number(request.page)||1), offset=(page-1)*pageSize;
+ const pagedRows=rows.slice(offset,offset+pageSize).map(row=>({meeting_date:row.meeting_date,meeting_name:row.meeting_name,start_time:row.start_time,duration_hours:row.duration_hours,attendee_count:row.attendee_count,attendees:row.attendees,description:row.description}));
+ return {ok:true,comingSoon:false,source:{key:source.key,name:source.name,description:source.description},departmentName:context.departmentName,generatedAt:new Date().toISOString(),period:{from:request.dateRange.from,to:request.dateRange.to,label:formatReportPeriodLabel(request.dateRange.from,request.dateRange.to),basisLabel:"Meeting Date"},filtersApplied:buildAppliedFilters(source,request.filters,request.searchTerm),summary:[{label:"Meetings",value:String(rows.length)},{label:"Total Meeting Hours",value:formatHoursValue(totalHours)},{label:"Recorded Attendance Entries",value:String(totalAttendance)}],columns:source.columns,rows:pagedRows,totalRows:rows.length,page,pageSize};
+}
+
+async function runIsoPpcReport(request: ReportRunRequest, context: ReportContext, source: ReportSourceConfig, fromIso: string, toExclusiveIso: string): Promise<ReportRunResponse> {
+ type Member={id:string;first_name:string|null;last_name:string|null;role:string|null;rank:string|null;hire_start_date:string|null;certifications:string|null};
+ type Event={id:string;status:string;starts_at:string;hours_credit:number|string|null;iso_classifications:string[]|null;iso_qualifying_facility:boolean;iso_facility_credit_level:string|null;iso_facility_id:string|null;iso_pre_plan_id:string|null};
+ type Att={training_event_id:string;member_id:string;attendance_status:string;hours_earned:number|string|null};
+ const [m,e,a,o,om,am,fac,plans]=await Promise.all([
+  context.supabase.from("members").select("id,first_name,last_name,role,rank,hire_start_date,certifications").eq("department_id",context.departmentId).eq("active",true),
+  context.supabase.from("training_events").select("id,status,starts_at,hours_credit,iso_classifications,iso_qualifying_facility,iso_facility_credit_level,iso_facility_id,iso_pre_plan_id").eq("department_id",context.departmentId).eq("status","completed").gte("starts_at",fromIso).lt("starts_at",toExclusiveIso),
+  context.supabase.from("training_event_attendance").select("training_event_id,member_id,attendance_status,hours_earned").eq("department_id",context.departmentId).eq("attendance_status","attending"),
+  context.supabase.from("training_outside_submissions").select("id,member_id,training_date,hours,iso_classifications,iso_facility_credit_level,iso_facility_id,iso_pre_plan_id").eq("department_id",context.departmentId).eq("status","approved").gte("training_date",fromIso.slice(0,10)).lt("training_date",toExclusiveIso.slice(0,10)),
+  context.supabase.from("training_outside_submission_members").select("submission_id,member_id").eq("department_id",context.departmentId),
+  context.supabase.from("training_assignment_members").select("id,training_assignment_id,member_id,completion_status,completed_at,updated_at,hours_earned").eq("department_id",context.departmentId).eq("completion_status","approved"),
+  context.supabase.from("training_facilities").select("id,facility_type,ownership_type,tower_stories,yard_acres,purpose_built_live_fire,formal_agreement,agreement_reference,agreement_start_date,agreement_end_date").eq("department_id",context.departmentId),
+  context.supabase.from("pre_plans").select("id,iso_high_hazard").eq("department_id",context.departmentId).eq("lifecycle_status","active")
+ ]);
+ const err=[m,e,a,o,om,am,fac,plans].find(x=>x.error)?.error;if(err)return buildError("QUERY_ERROR",err.message||"Unable to load ISO / PPC records.");
+ const members=(m.data??[]) as Member[], events=(e.data??[]) as Event[], attendance=(a.data??[]) as Att[];
+ const outside=(o.data??[]) as Array<{id:string;member_id:string;training_date:string;hours:number|string|null;iso_classifications:string[]|null;iso_facility_credit_level:string|null;iso_facility_id:string|null;iso_pre_plan_id:string|null}>;
+ const outsideMembers=(om.data??[]) as Array<{submission_id:string;member_id:string}>;
+ const assignmentMembers=(am.data??[]) as Array<{id:string;training_assignment_id:string;member_id:string;completed_at:string|null;updated_at:string;hours_earned:number|string|null}>;
+ const facilities=(fac.data??[]) as Array<{id:string;facility_type:string;ownership_type:string;tower_stories:number|null;yard_acres:number|null;purpose_built_live_fire:boolean;formal_agreement:boolean;agreement_reference:string|null;agreement_start_date:string|null;agreement_end_date:string|null}>;
+ const prePlans=(plans.data??[]) as Array<{id:string;iso_high_hazard:boolean}>;
+ const assignmentIds=[...new Set(assignmentMembers.map(x=>x.training_assignment_id))];
+ const aq=assignmentIds.length?await context.supabase.from("training_assignments").select("id,iso_classifications,iso_facility_id,iso_pre_plan_id,hours_credit").eq("department_id",context.departmentId).in("id",assignmentIds):{data:[],error:null};
+ if(aq.error)return buildError("QUERY_ERROR",aq.error.message||"Unable to load ISO assignment records.");
+ const assignments=(aq.data??[]) as Array<{id:string;iso_classifications:string[]|null;iso_facility_id:string|null;iso_pre_plan_id:string|null;hours_credit:number|string|null}>;
+ const facilityMap=new Map(facilities.map(x=>[x.id,x])), assignmentMap=new Map(assignments.map(x=>[x.id,x]));
+ const names=new Map(members.map(x=>[x.id,`${normalizeText(x.first_name)} ${normalizeText(x.last_name)}`.trim()||"Unnamed member"]));
+ const now=new Date(), recruitIds=new Set(members.filter(x=>{if(!x.hire_start_date)return false;const d=new Date(x.hire_start_date+"T00:00:00");const days=(now.getTime()-d.getTime())/86400000;return Number.isFinite(d.getTime())&&days>=0&&days<=365&&!(x.certifications??"").toLowerCase().includes("firefighter i");}).map(x=>x.id));
+ const officerIds=new Set(members.filter(x=>{const role=(x.role??"").toLowerCase(),rank=(x.rank??"").toLowerCase();return role.includes("officer")||role.includes("administrator")||/(chief|captain|lieutenant|lieut|battalion)/.test(rank);}).map(x=>x.id));
+ const totals=new Map(members.map(x=>[x.id,Object.fromEntries(ISO_TRAINING_CLASSIFICATIONS.map(k=>[k.code,0])) as Record<string,number>]));
+ const eventsByCode=new Map(ISO_TRAINING_CLASSIFICATIONS.map(x=>[x.code,new Set<string>()]));
+ const peopleByCode=new Map(ISO_TRAINING_CLASSIFICATIONS.map(x=>[x.code,new Set<string>()]));
+ const hoursByCode=new Map(ISO_TRAINING_CLASSIFICATIONS.map(x=>[x.code,0]));
+ const visits=new Map<string,number>();
+ const credits:Array<{id:string;classes:string[];facility:string;plan:string|null;att:Array<{id:string;hours:number}>}>=[];
+ for(const event of events){const level=event.iso_facility_id&&facilityMap.has(event.iso_facility_id)?getFacilityIsoCreditLevel(facilityMap.get(event.iso_facility_id)!,event.starts_at):(event.iso_facility_credit_level??(event.iso_qualifying_facility?"full":"none"));credits.push({id:event.id,classes:event.iso_classifications??[],facility:level,plan:event.iso_pre_plan_id,att:attendance.filter(x=>x.training_event_id===event.id).map(x=>({id:x.member_id,hours:Math.max(0,parseHoursValue(x.hours_earned)||parseHoursValue(event.hours_credit))}))});}
+ for(const row of outside){const ids=new Set([row.member_id,...outsideMembers.filter(x=>x.submission_id===row.id).map(x=>x.member_id)]);const level=row.iso_facility_id&&facilityMap.has(row.iso_facility_id)?getFacilityIsoCreditLevel(facilityMap.get(row.iso_facility_id)!,row.training_date):(row.iso_facility_credit_level??"none");credits.push({id:"outside-"+row.id,classes:row.iso_classifications??[],facility:level,plan:row.iso_pre_plan_id,att:[...ids].map(id=>({id,hours:Math.max(0,parseHoursValue(row.hours))}))});}
+ for(const row of assignmentMembers){const assignment=assignmentMap.get(row.training_assignment_id),date=row.completed_at||row.updated_at;if(!assignment||!date||!isWithinUtcRange(date,fromIso,toExclusiveIso))continue;const facility=assignment.iso_facility_id?facilityMap.get(assignment.iso_facility_id):null;credits.push({id:"assignment-"+row.id,classes:assignment.iso_classifications??[],facility:facility?getFacilityIsoCreditLevel(facility,date):"none",plan:assignment.iso_pre_plan_id,att:[{id:row.member_id,hours:Math.max(0,parseHoursValue(row.hours_earned)||parseHoursValue(assignment.hours_credit))}]});}
+ for(const item of credits)for(const rawCode of item.classes){const code=rawCode as (typeof ISO_TRAINING_CLASSIFICATIONS)[number]["code"];if(!hoursByCode.has(code)||(code==="training_facilities"&&item.facility==="none"))continue;const valid=item.att.filter(x=>names.has(x.id)&&(code!=="officer_training"||officerIds.has(x.id))&&(code!=="recruit"||recruitIds.has(x.id)));if(!valid.length)continue;eventsByCode.get(code)!.add(item.id);for(const attendee of valid){peopleByCode.get(code)!.add(attendee.id);hoursByCode.set(code,(hoursByCode.get(code)??0)+attendee.hours);totals.get(attendee.id)![code]+=attendee.hours;}if(code==="building_familiarization"&&item.plan)visits.set(item.plan,(visits.get(item.plan)??0)+1);}
+ const rows:ReportRow[]=members.map(x=>({member_name:names.get(x.id)!,...Object.fromEntries(ISO_TRAINING_CLASSIFICATIONS.map(k=>[k.code,formatHoursValue(totals.get(x.id)![k.code]??0)]))})).filter(x=>!normalizeText(request.searchTerm)||String(x.member_name).toLowerCase().includes(normalizeText(request.searchTerm).toLowerCase())).sort((x,y)=>String(x.member_name).localeCompare(String(y.member_name)));
+ const summary=ISO_TRAINING_CLASSIFICATIONS.map(k=>`${k.label}: ${formatHoursValue(hoursByCode.get(k.code)??0)} member-hours / ${eventsByCode.get(k.code)!.size} events / ${peopleByCode.get(k.code)!.size} participants (Target: ${k.target})`);
+ const planCount=prePlans.length,plansMet=prePlans.filter(x=>(visits.get(x.id)??0)>=(x.iso_high_hazard?2:1)).length;
+ const total=ISO_TRAINING_CLASSIFICATIONS.reduce((sum,k)=>sum+(hoursByCode.get(k.code)??0),0);
+ const pageSize=request.pageSize===0?Number.MAX_SAFE_INTEGER:Math.max(1,Math.min(Number(request.pageSize)||200,500)),page=Math.max(1,Number(request.page)||1),offset=(page-1)*pageSize;
+ return {ok:true,comingSoon:false,source:{key:source.key,name:source.name,description:source.description},departmentName:context.departmentName,generatedAt:new Date().toISOString(),period:{from:request.dateRange.from,to:request.dateRange.to,label:formatReportPeriodLabel(request.dateRange.from,request.dateRange.to),basisLabel:"Training / Completion Date"},filtersApplied:buildAppliedFilters(source,request.filters,request.searchTerm),summary:[{label:"ISO Classified Member-Hours",value:formatHoursValue(total)+" hrs"},{label:"Active Members",value:String(members.length)},{label:"Pre-Plan Visit Targets Met",value:planCount?`${plansMet}/${planCount} (${Math.round(plansMet/planCount*100)}%)`:"No active pre-plans"},{label:"ISO Category Documentation",value:summary.join(" | ")}],columns:source.columns,rows:rows.slice(offset,offset+pageSize),totalRows:rows.length,page,pageSize};
+}
+
 async function runTrainingReport(
 	request: ReportRunRequest,
 	context: ReportContext,
@@ -5263,17 +5509,14 @@ async function runTrainingReport(
 	);
 
 	const [membersQuery, categoriesQuery] = await Promise.all([
-		memberIds.length > 0
-			? context.supabase
-					.from("members")
-					.select("id, first_name, last_name")
-					.eq("department_id", context.departmentId)
-					.in("id", memberIds)
-			: Promise.resolve({ data: [] as unknown[], error: null }),
+		context.supabase
+			.from("members")
+			.select("id, first_name, last_name")
+			.eq("department_id", context.departmentId),
 		categoryIds.length > 0
 			? context.supabase
 					.from("training_categories")
-					.select("id, name")
+					.select("id, name, compliance_bucket")
 					.eq("department_id", context.departmentId)
 					.in("id", categoryIds)
 			: Promise.resolve({ data: [] as unknown[], error: null }),
@@ -5426,30 +5669,10 @@ async function runTrainingReport(
 		});
 
 	const totalHours = filteredRecords.reduce((total, record) => total + record.hours, 0);
-	const filteredMemberIds = Array.from(new Set(filteredRecords.map((record) => record.memberId).filter(Boolean)));
 	const memberDirectoryById = new Map<string, string>();
-
-	if (filteredMemberIds.length > 0) {
-		const admin = createSupabaseAdminClient();
-		const memberDirectoryQuery = await admin
-			.from("members")
-			.select("id, first_name, last_name")
-			.eq("department_id", context.departmentId)
-			.in("id", filteredMemberIds);
-
-		if (memberDirectoryQuery.error) {
-			return buildError(
-				"QUERY_ERROR",
-				memberDirectoryQuery.error.message || "Unable to resolve Training member names.",
-			);
-		}
-
-		for (const member of (memberDirectoryQuery.data ?? []) as MemberNameRow[]) {
-			const memberName = `${normalizeText(member.first_name)} ${normalizeText(member.last_name)}`.trim();
-			if (memberName) {
-				memberDirectoryById.set(member.id, memberName);
-			}
-		}
+	for (const member of (membersQuery.data ?? []) as MemberNameRow[]) {
+		const memberName = `${normalizeText(member.first_name)} ${normalizeText(member.last_name)}`.trim();
+		if (memberName) memberDirectoryById.set(member.id, memberName);
 	}
 
 	const memberBreakdownById = new Map<string, {
@@ -5457,7 +5680,25 @@ async function runTrainingReport(
 		memberName: string;
 		totalHours: number;
 		recordCount: number;
+		fireHours: number;
+		emsHours: number;
+		otherHours: number;
 	}>();
+
+	const categoryNameByIdForBuckets = new Map(
+		((categoriesQuery.data ?? []) as TrainingCategoryRow[]).map((category) => [category.id, normalizeText(category.name) || "Uncategorized"]),
+	);
+	const categoryBucketById = new Map(
+		((categoriesQuery.data ?? []) as TrainingCategoryRow[]).map((category) => [category.id, category.compliance_bucket]),
+	);
+
+	for (const [memberId, memberName] of memberDirectoryById) {
+		if (memberFilter && memberFilter !== "all" && memberId !== memberFilter) continue;
+		memberBreakdownById.set(memberId, {
+			memberId, memberName, totalHours: 0, recordCount: 0,
+			fireHours: 0, emsHours: 0, otherHours: 0,
+		});
+	}
 
 	for (const record of filteredRecords) {
 		const memberName = memberDirectoryById.get(record.memberId);
@@ -5473,16 +5714,23 @@ async function runTrainingReport(
 			memberName,
 			totalHours: 0,
 			recordCount: 0,
+			fireHours: 0,
+			emsHours: 0,
+			otherHours: 0,
 		};
 		current.totalHours += record.hours;
 		current.recordCount += 1;
+
+		const bucket = getTrainingComplianceBucketByCategoryId(record.categoryId, categoryNameByIdForBuckets, categoryBucketById);
+		if (bucket === "fire_annual") current.fireHours += record.hours;
+		else if (bucket === "ems_ce") current.emsHours += record.hours;
+		else current.otherHours += record.hours;
 		memberBreakdownById.set(record.memberId, current);
+
 	}
 
 	const memberBreakdown = Array.from(memberBreakdownById.values()).sort((left, right) => {
-		if (right.totalHours !== left.totalHours) {
-			return right.totalHours - left.totalHours;
-		}
+		if (right.totalHours !== left.totalHours) return right.totalHours - left.totalHours;
 		return left.memberName.localeCompare(right.memberName, undefined, { sensitivity: "base" });
 	});
 
@@ -5507,41 +5755,40 @@ async function runTrainingReport(
 	}
 
 	const categoryBreakdown = Array.from(categoryBreakdownByKey.values()).sort((left, right) => {
-		if (right.totalHours !== left.totalHours) {
-			return right.totalHours - left.totalHours;
-		}
+		if (right.totalHours !== left.totalHours) return right.totalHours - left.totalHours;
 		return left.categoryName.localeCompare(right.categoryName, undefined, { sensitivity: "base" });
 	});
+
 	const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
 	const page = Math.max(1, Number(request.page) || 1);
 	const offset = (page - 1) * pageSize;
-	const pagedRows = filteredRecords.slice(offset, offset + pageSize).map((record): ReportRow => ({
-		training_date: formatDateOnlyLabel(record.trainingDateRaw),
-		member_name: record.memberName,
-		training_name: record.trainingName,
-		category_name: record.categoryName,
-		hours: formatHoursValue(record.hours),
-		instructor_name: record.instructorName,
-		training_type: record.trainingType.replaceAll(" | ", " • "),
-		source_type: record.sourceType,
-	}));
+	const summaryColumns = [
+		{ key: "member_name", label: "Member" },
+		{ key: "total_hours", label: "Total Hours" },
+		{ key: "fire_hours", label: "Fire Training" },
+		{ key: "ems_hours", label: "EMS CE" },
+		{ key: "other_hours", label: "Other" },
+	];
+	const summaryRows = memberBreakdown
+		.filter((member) => !searchTerm || member.memberName.toLowerCase().includes(searchTerm))
+		.map((member): ReportRow => ({
+			member_name: member.memberName,
+			total_hours: formatHoursValue(member.totalHours),
+			fire_hours: formatHoursValue(member.fireHours),
+			ems_hours: formatHoursValue(member.emsHours),
+			other_hours: formatHoursValue(member.otherHours),
+		}));
 
-	const memberTotals = new Map<string, number>();
-	for (const record of filteredRecords) {
-		memberTotals.set(record.memberName, (memberTotals.get(record.memberName) ?? 0) + record.hours);
-	}
-
-	const topMemberSummaries = Array.from(memberTotals.entries())
-		.sort((left, right) => right[1] - left[1])
-		.slice(0, 5)
-		.map(([name, hours]) => `${name}: ${formatHoursValue(hours)} hrs`);
+	const topCategorySummaries = categoryBreakdown
+		.slice(0, 4)
+		.map((category) => `${category.categoryName}: ${formatHoursValue(category.totalHours)} hrs`);
 
 	const summary = [
-		{ label: "Total Hours", value: `${formatHoursValue(totalHours)} hrs` },
-		{ label: "Training Records", value: String(filteredRecords.length) },
-		...(topMemberSummaries.length > 0 ? [{ label: "Top Member Totals", value: topMemberSummaries.join(" | ") }] : []),
+		{ label: "Department Training Hours", value: `${formatHoursValue(totalHours)} hrs` },
+		{ label: "Members With Training", value: String(memberBreakdown.filter((member) => member.totalHours > 0).length) },
+		{ label: "Training Entries", value: String(filteredRecords.length) },
+		...(topCategorySummaries.length > 0 ? [{ label: "Hours by Category", value: topCategorySummaries.join(" | ") }] : []),
 	];
-
 	return {
 		ok: true,
 		comingSoon: false,
@@ -5564,9 +5811,9 @@ async function runTrainingReport(
 			members: memberBreakdown,
 			categories: categoryBreakdown,
 		},
-		columns: source.columns,
-		rows: pagedRows,
-		totalRows: filteredRecords.length,
+		columns: summaryColumns,
+		rows: summaryRows.slice(offset, offset + pageSize),
+		totalRows: summaryRows.length,
 		page,
 		pageSize,
 	};
@@ -5668,6 +5915,14 @@ export async function runReport(
 		);
 	}
 
+	if (source.key === "red-oak-ems-competency") {
+		return runRedOakEmsCompetencyReport(request, context, source);
+	}
+
+	if (source.key === "scba-mask-fit") {
+		return runScbaMaskFitReport(request, context, source, dateRange.from, dateRange.to);
+	}
+
 	if (source.key === "personnel") {
 		return runPersonnelReport(
 			request,
@@ -5676,6 +5931,18 @@ export async function runReport(
 			utcBounds.fromIso,
 			utcBounds.toExclusiveIso,
 		);
+	}
+
+	if (source.key === "physicals") {
+		return runPhysicalsReport(request, context, source);
+	}
+
+	if (source.key === "meetings") {
+		return runMeetingReport(request, context, source);
+	}
+
+	if (source.key === "iso-ppc") {
+		return runIsoPpcReport(request, context, source, utcBounds.fromIso, utcBounds.toExclusiveIso);
 	}
 
 	if (source.key === "training") {

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import QrLabelDialog from "@/components/qr/QrLabelDialog";
+import { scbaPackQrValue } from "@/lib/qr-identifiers";
 import ScbaPackFormModal, {
 	ScbaPackFormValues,
 	ScbaPackInitialFlowTestValues,
@@ -275,6 +277,7 @@ export default function ScbaPackWorkspace({
 	const [isFlowTestModalOpen, setIsFlowTestModalOpen] = useState(false);
 	const [isSessionFlowTestModalOpen, setIsSessionFlowTestModalOpen] = useState(false);
 	const [editPackId, setEditPackId] = useState<string | null>(null);
+	const [qrPack, setQrPack] = useState<ScbaPackRecord | null>(null);
 	const [toastMessage, setToastMessage] = useState<string | null>(initialError);
 	const [toastVisible, setToastVisible] = useState(Boolean(initialError));
 	const [isSaving, setIsSaving] = useState(false);
@@ -739,11 +742,22 @@ export default function ScbaPackWorkspace({
 				}
 
 				if (shouldCreateInitialFlowTest) {
+					const { data: initialSession, error: initialSessionError } = await supabase
+						.from("scba_pack_testing_sessions")
+						.insert({ department_id: departmentId, test_date: initialFlowDate, tester: initialFlowTester })
+						.select("id").single();
+					if (initialSessionError || !initialSession) {
+						await supabase.from("scba_packs").delete().eq("id", data.id).eq("department_id", departmentId);
+						setIsSaving(false);
+						setToastMessage(initialSessionError?.message || "Unable to save initial flow-test session.");
+						return;
+					}
 					const { data: flowTestRow, error: flowTestError } = await supabase
 						.from("scba_pack_flow_tests")
 						.insert({
 							scba_pack_id: data.id,
 							department_id: departmentId,
+							testing_session_id: initialSession.id,
 							test_date: initialFlowDate,
 							tester: initialFlowTester,
 							result: initialFlowResult,
@@ -804,7 +818,10 @@ export default function ScbaPackWorkspace({
 			}
 
 			const tester = testerResolution.tester;
-
+			if (values.testerType === "external" && !normalizeOptionalText(values.externalTesterCompany)) {
+				setFlowTestErrorMessage("Testing company is required for an external tester.");
+				return;
+			}
 			if (!testDate || !tester || !result) {
 				setFlowTestErrorMessage("Test Date, Tester, and Result are required.");
 				return;
@@ -819,6 +836,15 @@ export default function ScbaPackWorkspace({
 			setIsSavingFlowTest(true);
 			setFlowTestErrorMessage(null);
 
+			const sessionResult = await supabase.from("scba_pack_testing_sessions")
+				.insert({ department_id: departmentId, test_date: testDate, tester, tester_name: values.testerType === "external" ? normalizeOptionalText(values.externalTesterName) : tester, company_name: normalizeOptionalText(values.externalTesterCompany) || null, notes: normalizeOptionalText(values.notes) || null, session_notes: normalizeOptionalText(values.notes) || null })
+				.select("id").single();
+			if (sessionResult.error || !sessionResult.data) {
+				setIsSavingFlowTest(false);
+				setFlowTestErrorMessage(sessionResult.error?.message || "Unable to create testing session.");
+				return;
+			}
+
 			const insertResult = await supabase
 				.from("scba_pack_flow_tests")
 				.insert({
@@ -826,6 +852,7 @@ export default function ScbaPackWorkspace({
 					scba_pack_id: editingRow.id,
 					test_date: testDate,
 					tester,
+					testing_session_id: sessionResult.data.id,
 					result,
 					notes: normalizeOptionalText(values.notes) || null,
 				})
@@ -843,7 +870,8 @@ export default function ScbaPackWorkspace({
 			await refreshPacks();
 			setIsFlowTestModalOpen(false);
 			setFlowTestErrorMessage(null);
-			setToastMessage(`Flow test saved for Pack ${editingRow.pack_number}.`);
+			setToastMessage(`Flow test saved for Pack ${editingRow.pack_number}. Opening the saved session so you can attach the tester's report.`);
+			router.push(`/inventory/scba-packs/flow-test-history?sessionId=${encodeURIComponent(sessionResult.data.id)}`);
 		})();
 	};
 
@@ -873,6 +901,10 @@ export default function ScbaPackWorkspace({
 			}
 
 			const tester = testerResolution.tester;
+			if (values.testerType === "external" && !normalizeOptionalText(values.externalTesterCompany)) {
+				setSessionFlowTestErrorMessage("Testing company is required for an external tester.");
+				return;
+			}
 			const selectedRows = derivedRows.filter((row) => {
 				const result = values.packResults[row.id] ?? "";
 				return result === "Pass" || result === "Fail";
@@ -885,6 +917,23 @@ export default function ScbaPackWorkspace({
 
 			setIsSavingSessionFlowTest(true);
 			setSessionFlowTestErrorMessage(null);
+
+			const sessionInsert = await supabase.from("scba_pack_testing_sessions").insert({
+				department_id: departmentId,
+				test_date: testDate,
+				tester,
+				tester_name: values.testerType === "external" ? normalizeOptionalText(values.externalTesterName) : tester,
+				company_name: normalizeOptionalText(values.externalTesterCompany) || null,
+				session_notes: normalizeOptionalText(values.sessionNotes) || null,
+				notes: normalizeOptionalText(values.sessionNotes) || null,
+			}).select("id").single();
+
+			if (sessionInsert.error || !sessionInsert.data) {
+				setIsSavingSessionFlowTest(false);
+				setSessionFlowTestErrorMessage(sessionInsert.error?.message || "Unable to create testing session.");
+				return;
+			}
+
 
 			let processedCount = 0;
 
@@ -904,6 +953,7 @@ export default function ScbaPackWorkspace({
 						test_date: testDate,
 						tester,
 						result,
+						testing_session_id: sessionInsert.data.id,
 						notes: notes || null,
 					})
 					.select("id")
@@ -923,7 +973,8 @@ export default function ScbaPackWorkspace({
 			setIsSavingSessionFlowTest(false);
 			await refreshPacks();
 			closeSessionFlowTestModal();
-			setToastMessage(`Session flow test saved for ${processedCount} pack${processedCount === 1 ? "" : "s"}.`);
+			setToastMessage(`Session flow test saved for ${processedCount} pack${processedCount === 1 ? "" : "s"}. Opening the saved session so you can attach the tester's report.`);
+			router.push(`/inventory/scba-packs/flow-test-history?sessionId=${encodeURIComponent(sessionInsert.data.id)}`);
 		})();
 	};
 
@@ -973,6 +1024,13 @@ export default function ScbaPackWorkspace({
 								className="inline-flex rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-neutral-800"
 							>
 								Flow Testing
+							</button>
+							<button
+								type="button"
+								onClick={() => router.push("/inventory/scba-packs/flow-test-history")}
+								className="inline-flex rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-neutral-800"
+							>
+								Flow Test History
 							</button>
 						</div>
 					</div>
@@ -1129,18 +1187,10 @@ export default function ScbaPackWorkspace({
 											</td>
 											<td className="border-b border-white/5 px-4 py-3 text-sm text-neutral-200">
 																<div className="flex flex-wrap items-center gap-1.5">
-																	<button
-																		type="button"
-																		onClick={(event) => {
-																			event.stopPropagation();
-																			openEditModal(row.id);
-																		}}
-																		className="rounded-lg border border-white/15 bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-neutral-800 whitespace-nowrap"
-																	>
-																		Edit
-																	</button>
+																	<button type="button" onClick={(event) => { event.stopPropagation(); setQrPack(row); }} className="rounded-lg border border-red-500/30 bg-red-900/20 px-3 py-1.5 text-xs font-semibold text-red-100 transition hover:bg-red-900/30 whitespace-nowrap">QR Code</button>
+																<button type="button" onClick={(event) => { event.stopPropagation(); openEditModal(row.id); }} className="rounded-lg border border-white/15 bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-neutral-800 whitespace-nowrap">Edit</button>
 
-																	<button
+																<button
 																		type="button"
 																		onClick={(event) => {
 																			event.stopPropagation();
@@ -1242,6 +1292,15 @@ export default function ScbaPackWorkspace({
 				onClose={closeFlowTestModal}
 				onSave={saveFlowTest}
 			/>
+
+			{qrPack ? (
+				<QrLabelDialog
+					title={`SCBA Pack ${qrPack.pack_number}`}
+					subtitle={[qrPack.manufacturer, qrPack.model, qrPack.serial_number ? `SN ${qrPack.serial_number}` : null].filter(Boolean).join(" · ")}
+					value={scbaPackQrValue(qrPack.id)}
+					onClose={() => setQrPack(null)}
+				/>
+			) : null}
 
 			<ScbaPackSessionFlowTestModal
 				isOpen={isSessionFlowTestModalOpen}

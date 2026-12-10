@@ -9,6 +9,7 @@ export type FireExtinguisherApparatusOption = {
 
 export type FireExtinguisherFormValues = {
 	extinguisherNumber: string;
+	lastServicedDate: string;
 	extinguisherType: string;
 	customExtinguisherType: string;
 	locationType: "Apparatus" | "Station Storage" | "Station/Building" | "Other";
@@ -59,6 +60,7 @@ export default function FireExtinguisherFormModal({
 	hasExistingPhoto = false,
 }: FireExtinguisherFormModalProps) {
 	const [extinguisherNumber, setExtinguisherNumber] = useState(initialValues?.extinguisherNumber ?? "");
+	const [lastServicedDate, setLastServicedDate] = useState(initialValues?.lastServicedDate ?? "");
 	const [extinguisherType, setExtinguisherType] = useState(initialValues?.extinguisherType ?? "Water");
 	const [customExtinguisherType, setCustomExtinguisherType] = useState(initialValues?.customExtinguisherType ?? "");
 	const [locationType, setLocationType] = useState<FireExtinguisherFormValues["locationType"]>(initialValues?.locationType ?? "Station Storage");
@@ -74,8 +76,8 @@ export default function FireExtinguisherFormModal({
 	}
 
 	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 py-8 backdrop-blur-sm">
-			<div className="w-full max-w-3xl overflow-hidden rounded-3xl border border-white/10 bg-[#111111] shadow-[0_30px_90px_rgba(0,0,0,0.55)]">
+		<div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/70 px-3 py-3 sm:items-center sm:px-4 sm:py-4 backdrop-blur-sm">
+			<div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-3xl border border-white/10 bg-[#111111] shadow-[0_30px_90px_rgba(0,0,0,0.55)] sm:max-h-[calc(100dvh-2rem)]">
 				<div className="flex items-center justify-between border-b border-white/10 px-6 py-5">
 					<div>
 						<p className="text-xs font-semibold uppercase tracking-[0.28em] text-red-500">
@@ -105,6 +107,11 @@ export default function FireExtinguisherFormModal({
 							className="w-full rounded-xl border border-white/10 bg-[#0c0c0c] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-red-500/50 focus:outline-none"
 							placeholder="EXT-001"
 						/>
+					</label>
+
+					<label className="space-y-2">
+						<span className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-400">Last Date Serviced</span>
+						<input type="date" value={lastServicedDate} onChange={(event) => setLastServicedDate(event.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0c0c0c] px-4 py-3 text-sm text-white focus:border-red-500/50 focus:outline-none" />
 					</label>
 
 					<label className="space-y-2">
@@ -263,6 +270,7 @@ export default function FireExtinguisherFormModal({
 
 								onSave({
 									extinguisherNumber: extinguisherNumber.trim(),
+					lastServicedDate,
 									extinguisherType: finalType,
 									customExtinguisherType: customExtinguisherType.trim(),
 									locationType,

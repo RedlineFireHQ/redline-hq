@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, ChevronDown } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
-import DepartmentSwitcher from "@/components/command-center-v3/DepartmentSwitcher";
 import { supabase } from "@/lib/supabase";
 
 type NotificationRow = {
@@ -81,7 +80,15 @@ export default function Header({ translucent = false }: HeaderProps) {
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const alertsRef = useRef<HTMLDivElement | null>(null);
 
-  const now = new Date();
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+
+  useEffect(() => {
+    const updateClock = () => setCurrentTime(new Date());
+    updateClock();
+
+    const intervalId = window.setInterval(updateClock, 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   const metadata = user?.user_metadata;
   const firstName = typeof metadata?.first_name === "string" ? metadata.first_name : "";
@@ -150,6 +157,25 @@ export default function Header({ translucent = false }: HeaderProps) {
       window.clearTimeout(timeoutId);
     };
   }, [loadAlerts]);
+
+  useEffect(() => {
+    const memberId = typeof member?.id === "string" ? member.id : "";
+    if (!memberId) return;
+    const channel = supabase
+      .channel(`member-notifications-${memberId}`)
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "notifications",
+        filter: `member_id=eq.${memberId}`,
+      }, () => {
+        void loadAlerts();
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [member?.id, loadAlerts]);
 
   async function markNotificationRead(notificationId: string) {
     const readAt = new Date().toISOString();
@@ -242,17 +268,21 @@ export default function Header({ translucent = false }: HeaderProps) {
     router.refresh();
   }
 
-  const date = now.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  const date = currentTime
+    ? currentTime.toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      })
+    : "";
 
-  const time = now.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const time = currentTime
+    ? currentTime.toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "";
   const pageTitle = getPageTitle(pathname);
 
   return (
@@ -280,9 +310,6 @@ export default function Header({ translucent = false }: HeaderProps) {
 
         {/* RIGHT SIDE */}
         <div className="flex items-center gap-4">
-          {/* Department Switcher */}
-          <DepartmentSwitcher />
-
           {/* Notification Button */}
           <div className="relative" ref={alertsRef}>
             <button

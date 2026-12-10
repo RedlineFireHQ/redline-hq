@@ -1,9 +1,19 @@
 "use client";
 
+function shouldHideMarkAllPass(apparatusName: string) {
+  const normalizedName = apparatusName
+    .trim()
+    .toLowerCase()
+    .replace(/^(unit|engine|truck|tanker|rescue)\s*#?\s*/, "")
+    .replace(/\s+/g, " ");
+  return new Set(["114", "115", "116", "117", "120", "121", "130", "131", "135", "140", "142", "145", "rofd ranger"]).has(normalizedName);
+}
+
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import GeneratorLogFields from "@/components/apparatus/GeneratorLogFields";
 import {
   getChecklistProgress,
   type ApparatusChecklistProgressRow,
@@ -16,6 +26,9 @@ type ChecklistItemRow = {
   itemLabel: string;
   isRequired: boolean;
   displayOrder: number;
+  miscFireEquipmentId?: string | null;
+  pieEquipmentId?: string | null;
+  groundLadderId?: string | null;
 };
 
 type ChecklistProgressStateRow = ApparatusChecklistProgressRow & {
@@ -34,23 +47,19 @@ type ApparatusChecklistWorkspaceProps = {
   progressRows: ChecklistProgressStateRow[];
 };
 
-const STATUS_BUTTONS: Array<{ value: ApparatusChecklistResultStatus; label: string; className: string }> = [
-  {
-    value: "checked",
-    label: "Pass / Checked",
-    className: "border-emerald-500/35 bg-emerald-500/15 text-emerald-200",
-  },
-  {
-    value: "deficiency",
-    label: "Deficiency / Failed",
-    className: "border-amber-500/35 bg-amber-500/15 text-amber-100",
-  },
-  {
-    value: "not_applicable",
-    label: "Not Applicable",
-    className: "border-sky-500/35 bg-sky-500/15 text-sky-100",
-  },
-];
+const STATUS_STYLES: Record<ApparatusChecklistResultStatus, string> = {
+  checked: "border-emerald-500/50 bg-emerald-500/15 text-emerald-200",
+  deficiency: "border-amber-500/50 bg-amber-500/15 text-amber-100",
+  not_applicable: "border-sky-500/50 bg-sky-500/15 text-sky-100",
+  expired: "border-red-500/50 bg-red-500/15 text-red-100",
+  missing: "border-amber-500/50 bg-amber-500/15 text-amber-100",
+};
+
+function getNextStatus(current: ApparatusChecklistResultStatus | null): ApparatusChecklistResultStatus {
+  if (current === null || current === "not_applicable") return "checked";
+  if (current === "checked") return "deficiency";
+  return "not_applicable";
+}
 
 function getStatusLabel(value: ApparatusChecklistResultStatus | null) {
   if (value === "checked") {
@@ -65,7 +74,15 @@ function getStatusLabel(value: ApparatusChecklistResultStatus | null) {
     return "Not Applicable";
   }
 
+  if (value === "expired") return "Expired";
+  if (value === "missing") return "Missing";
   return "Not Marked";
+}
+
+function getNextEmsStatus(current: ApparatusChecklistResultStatus | null): ApparatusChecklistResultStatus {
+  if (current === null || current === "missing" || current === "not_applicable") return "checked";
+  if (current === "checked") return "expired";
+  return "missing";
 }
 
 export default function ApparatusChecklistWorkspace({
@@ -80,9 +97,19 @@ export default function ApparatusChecklistWorkspace({
   progressRows,
 }: ApparatusChecklistWorkspaceProps) {
   const router = useRouter();
+  // The compartment-level Pass controls were requested only for the eight newly onboarded Red Oak apparatus.
+  const hasRedOakCompartmentPass = departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97" && (new Set(["120", "121", "130", "131", "135", "140", "145", "rofd ranger"]).has(apparatusName.trim().toLowerCase()) || ["114", "115", "116", "117"].includes(apparatusName.trim()));
+  const isRedOakEmsAmbulance = departmentId === "82f50d14-216a-4dd1-80f4-58459dc97b97" && ["114", "115", "116", "117"].includes(apparatusName.trim());
   const [progressState, setProgressState] = useState<ChecklistProgressStateRow[]>(progressRows);
+  useEffect(() => {
+    // A newly issued session must never inherit the previous session's client-side checklist state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProgressState(progressRows);
+  }, [checkSessionId, progressRows]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingItemId, setSavingItemId] = useState<string | null>(null);
+  const [savingSectionName, setSavingSectionName] = useState<string | null>(null);
+  const [isSaturday, setIsSaturday] = useState(false);
 
   const statusByItemId = useMemo(() => {
     const map = new Map<string, ApparatusChecklistResultStatus>();
@@ -101,22 +128,47 @@ export default function ApparatusChecklistWorkspace({
       groups.set(key, current);
     }
 
-    return Array.from(groups.entries()).map(([sectionName, sectionItems]) => ({
+    const orderedGroups = Array.from(groups.entries()).map(([sectionName, sectionItems]) => ({
       sectionName,
       items: sectionItems.sort((left, right) => left.displayOrder - right.displayOrder),
     }));
-  }, [items]);
+    if (!isRedOakEmsAmbulance) return orderedGroups;
+
+    const compartments = orderedGroups.flatMap((group) => {
+      if (!["Inside", "Jump Kit", "Outside"].includes(group.sectionName)) return [group];
+      const chunks: typeof orderedGroups = [];
+      for (let index = 0; index < group.items.length; index += 12) {
+        chunks.push({
+          sectionName: `${group.sectionName} compartment ${Math.floor(index / 12) + 1}`,
+          items: group.items.slice(index, index + 12),
+        });
+      }
+      return chunks;
+    });
+    const sectionPriority = (name: string) =>
+      name.startsWith("Outside") ? 0 : name.startsWith("Inside") ? 1 : name.startsWith("Jump Kit") ? 2 : 3;
+    return compartments
+      .map((group, index) => ({ group, index }))
+      .sort((left, right) => sectionPriority(left.group.sectionName) - sectionPriority(right.group.sectionName) || left.index - right.index)
+      .map(({ group }) => group);
+  }, [items, isRedOakEmsAmbulance]);
 
   const progress = useMemo(() => {
     return getChecklistProgress(
-      items.map((item) => ({ id: item.id, isRequired: item.isRequired })),
+      items.map((item) => ({ id: item.id, isRequired: item.isRequired || (isSaturday && item.sectionName.trim().toLowerCase() === "saturday only") })),
       progressState,
     );
   }, [items, progressState]);
 
   const requiredComplete = progress.requiredCount > 0 && progress.completedRequired >= progress.requiredCount;
 
-  async function saveItemStatus(itemId: string, status: ApparatusChecklistResultStatus) {
+  useEffect(() => {
+    const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short" }).format(new Date());
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Initialize the local weekday flag once per mounted inspection.
+    setIsSaturday(weekday === "Sat");
+  }, []);
+
+  async function saveItemStatus(itemId: string, status: ApparatusChecklistResultStatus, note: string | null = null) {
     setSaveError(null);
     setSavingItemId(itemId);
 
@@ -127,7 +179,7 @@ export default function ApparatusChecklistWorkspace({
       session_id: checkSessionId,
       checklist_item_id: itemId,
       status,
-      note: null,
+      note,
     };
 
     const { data, error } = await supabase
@@ -139,7 +191,7 @@ export default function ApparatusChecklistWorkspace({
     if (error) {
       setSaveError(error.message || "Unable to save checklist item.");
       setSavingItemId(null);
-      return;
+      return false;
     }
 
     const nextRow: ChecklistProgressStateRow = {
@@ -156,10 +208,117 @@ export default function ApparatusChecklistWorkspace({
     });
 
     setSavingItemId(null);
+    return true;
+  }
+
+  async function markSectionPass(sectionName: string, sectionItems: ChecklistItemRow[]) {
+    if (savingItemId !== null || savingSectionName !== null) return;
+    const applicableItems = sectionItems.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only"));
+    if (applicableItems.length === 0) return;
+    setSaveError(null);
+    setSavingSectionName(sectionName);
+    const alreadyAllPass = applicableItems.every((item) => statusByItemId.get(item.id) === "checked");
+    if (alreadyAllPass) {
+      const itemIds = applicableItems.map((item) => item.id);
+      const { error } = await supabase
+        .from("apparatus_inspection_checklist_progress")
+        .delete()
+        .eq("department_id", departmentId)
+        .eq("apparatus_id", apparatusId)
+        .eq("member_id", currentMemberId)
+        .eq("session_id", checkSessionId)
+        .eq("status", "checked")
+        .in("checklist_item_id", itemIds);
+      if (error) {
+        setSaveError(error.message || `Unable to remove the Pass marks from ${sectionName}. Please retry.`);
+        setSavingSectionName(null);
+        return;
+      }
+      setProgressState((current) => current.filter((row) => !itemIds.includes(row.checklistItemId) || row.status !== "checked"));
+      setSavingSectionName(null);
+      return;
+    }
+    const results = await Promise.all(applicableItems.map((item) => supabase
+      .from("apparatus_inspection_checklist_progress")
+      .upsert({ department_id: departmentId, apparatus_id: apparatusId, member_id: currentMemberId, session_id: checkSessionId, checklist_item_id: item.id, status: "checked", note: null }, { onConflict: "session_id,checklist_item_id" })));
+    const failed = results.find((result) => result.error);
+    if (failed?.error) {
+      setSaveError(failed.error.message || `Unable to mark ${sectionName} as passed. Please retry.`);
+      setSavingSectionName(null);
+      return;
+    }
+    setProgressState((current) => {
+      const nextById = new Map(current.map((row) => [row.checklistItemId, row]));
+      for (const item of applicableItems) nextById.set(item.id, { checklistItemId: item.id, status: "checked", note: null });
+      return Array.from(nextById.values());
+    });
+    setSavingSectionName(null);
+  }
+
+  async function markAllPass() {
+    if (items.length === 0 || savingItemId !== null || savingSectionName !== null) return;
+    const applicableItems = items.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only"));
+    if (applicableItems.length === 0) return;
+
+    setSaveError(null);
+    setSavingItemId("all");
+    const allAlreadyPass = applicableItems.every((item) => statusByItemId.get(item.id) === "checked");
+
+    if (allAlreadyPass) {
+      const itemIds = applicableItems.map((item) => item.id);
+      const { error } = await supabase
+        .from("apparatus_inspection_checklist_progress")
+        .delete()
+        .eq("department_id", departmentId)
+        .eq("apparatus_id", apparatusId)
+        .eq("member_id", currentMemberId)
+        .eq("status", "checked")
+        .in("checklist_item_id", itemIds);
+
+      if (error) {
+        setSaveError(error.message || "Unable to clear all Pass marks. Please try again.");
+      } else {
+        setProgressState((current) => current.filter((row) => !itemIds.includes(row.checklistItemId) || row.status !== "checked"));
+      }
+      setSavingItemId(null);
+      return;
+    }
+
+    const payload = applicableItems.map((item) => ({
+      department_id: departmentId,
+      apparatus_id: apparatusId,
+      member_id: currentMemberId,
+      session_id: checkSessionId,
+      checklist_item_id: item.id,
+      status: "checked" as const,
+      note: null,
+    }));
+    const { data, error } = await supabase
+      .from("apparatus_inspection_checklist_progress")
+      .upsert(payload, { onConflict: "session_id,checklist_item_id" })
+      .select("checklist_item_id, status, note");
+
+    if (error) {
+      setSaveError(error.message || "Unable to mark all checklist items as Pass. Please try again.");
+    } else if (!data || data.length !== applicableItems.length) {
+      setSaveError("Not all applicable checklist items were saved. Please try again.");
+    } else {
+      const savedRows: ChecklistProgressStateRow[] = data.map((row) => ({
+        checklistItemId: row.checklist_item_id,
+        status: row.status as ApparatusChecklistResultStatus,
+        note: row.note,
+      }));
+      setProgressState((current) => {
+        const nextById = new Map(current.map((row) => [row.checklistItemId, row]));
+        for (const row of savedRows) nextById.set(row.checklistItemId, row);
+        return Array.from(nextById.values());
+      });
+    }
+    setSavingItemId(null);
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-7xl space-y-3 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-500">Apparatus Check Checklist</p>
@@ -179,7 +338,12 @@ export default function ApparatusChecklistWorkspace({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-5">
+      <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-3 text-sm leading-relaxed text-neutral-200">
+        <p className="font-bold text-white">Inspection acknowledgment</p>
+        <p className="mt-1">By marking the checklist items as Pass, you confirm that the apparatus and its listed equipment have been inspected and are in proper working condition and at appropriate operating levels. This includes oil and other fluid levels, fuel, warning and emergency lights, tires, portable equipment, water tanks, SCBA equipment, hose beds, and aerial equipment where applicable. Document any item that is not in proper condition as a deficiency.</p>
+      </div>
+
+      <div className="rounded-xl border border-neutral-800 bg-[#2E2E2E] p-3 sm:rounded-2xl sm:p-5">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-white/10 bg-[#1b1b1b] px-4 py-3">
             <p className="text-[11px] uppercase tracking-[0.16em] text-neutral-500">Required Items</p>
@@ -226,58 +390,72 @@ export default function ApparatusChecklistWorkspace({
           </p>
         </div>
       ) : (
-        groupedItems.map((group) => (
+        <>
+          <div className="flex justify-end">
+            {!shouldHideMarkAllPass(apparatusName) ? (
+            <button
+              type="button"
+              disabled={savingItemId !== null || savingSectionName !== null || items.length === 0}
+              onClick={markAllPass}
+              className="min-h-10 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold uppercase tracking-wide text-emerald-100 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {statusByItemId.size > 0 && items.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only")).every((item) => statusByItemId.get(item.id) === "checked") ? "Clear All Pass" : "Mark All Pass"}
+            </button>
+            ) : null}
+          </div>
+          {groupedItems.map((group) => (
           <section key={group.sectionName} className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-5">
-            <h2 className="text-xl font-bold text-white">{group.sectionName}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">{!isRedOakEmsAmbulance ? <h2 className="text-xl font-bold text-white">{group.sectionName}</h2> : <h2 className="text-xl font-bold uppercase tracking-wide text-white">{group.sectionName.replace(" compartment", "")}</h2>}{hasRedOakCompartmentPass ? (<button type="button" disabled={savingItemId !== null || savingSectionName !== null || group.items.every((item) => item.itemLabel.trim().toLowerCase() === "generator log" || (!isSaturday && item.sectionName.trim().toLowerCase() === "saturday only"))} onClick={() => void markSectionPass(group.sectionName, group.items)} className="min-h-9 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-emerald-100 disabled:cursor-not-allowed disabled:opacity-50">{savingSectionName === group.sectionName ? "Saving..." : group.items.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only")).length > 0 && group.items.filter((item) => item.itemLabel.trim().toLowerCase() !== "generator log" && (isSaturday || item.sectionName.trim().toLowerCase() !== "saturday only")).every((item) => statusByItemId.get(item.id) === "checked") ? "Remove Pass" : isRedOakEmsAmbulance ? "Pass All Compartment" : "Pass Compartment"}</button>) : null}</div>
 
-            <div className="mt-4 space-y-3">
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
               {group.items.map((item) => {
-                const currentStatus = statusByItemId.get(item.id) ?? null;
+                const saturdayOnly = item.sectionName.trim().toLowerCase() === "saturday only";
+                const currentStatus = saturdayOnly && !isSaturday ? "not_applicable" : statusByItemId.get(item.id) ?? null;
                 const isSaving = savingItemId === item.id;
+                const displayStatus = isRedOakEmsAmbulance && currentStatus === "checked" ? "Pass" : getStatusLabel(currentStatus);
 
                 return (
-                  <article key={item.id} className="rounded-xl border border-white/10 bg-[#1b1b1b] p-4">
+                  <article key={item.id} className="rounded-lg border border-white/10 bg-[#1b1b1b] p-2.5 sm:rounded-xl sm:p-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="text-base font-semibold text-white">{item.itemLabel}</p>
+                        <p className="text-sm font-semibold leading-snug text-white sm:text-base">{item.itemLabel}</p>
                         <p className="mt-1 text-xs uppercase tracking-[0.16em] text-neutral-400">
                           {item.isRequired ? "Required" : "Optional"}
                         </p>
                       </div>
 
                       <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs font-semibold text-neutral-200">
-                        {getStatusLabel(currentStatus)}
+                        {displayStatus}
                       </span>
                     </div>
 
-                    <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                      {STATUS_BUTTONS.map((button) => {
-                        const isSelected = currentStatus === button.value;
-                        return (
-                          <button
-                            key={button.value}
-                            type="button"
-                            disabled={isSaving}
-                            onClick={() => {
-                              void saveItemStatus(item.id, button.value);
-                            }}
-                            className={`rounded-lg border px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition ${
-                              isSelected
-                                ? button.className
-                                : "border-white/15 bg-white/[0.03] text-neutral-200 hover:bg-white/[0.08]"
-                            } disabled:cursor-not-allowed disabled:opacity-60`}
-                          >
-                            {button.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {item.itemLabel.trim().toLowerCase() === "generator log" && apparatusName.trim().toLowerCase() === "station generator" ? (
+                      <GeneratorLogFields
+                        initialNote={progressState.find((row) => row.checklistItemId === item.id)?.note ?? null}
+                        saving={isSaving}
+                        onSave={(note) => void saveItemStatus(item.id, "checked", note)}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isSaving || savingSectionName !== null || savingItemId === "all" || (saturdayOnly && !isSaturday)}
+                        aria-label={`${item.itemLabel}: ${displayStatus}. Tap to change status.`}
+                        onClick={async () => {
+                          const nextStatus = isRedOakEmsAmbulance ? getNextEmsStatus(currentStatus) : getNextStatus(currentStatus);
+                          void saveItemStatus(item.id, nextStatus);
+                        }}
+                        className={`mt-2 min-h-9 w-full rounded-lg border px-3 py-1.5 text-xs font-bold uppercase tracking-wide transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60 ${currentStatus ? STATUS_STYLES[currentStatus] : "border-white/15 bg-white/[0.03] text-neutral-300"}`}
+                      >
+                        {currentStatus ? displayStatus : "Tap to Mark"} · Tap to Change
+                      </button>
+                    )}
                   </article>
                 );
               })}
             </div>
           </section>
-        ))
+          ))}
+        </>
       )}
 
       <div className="flex justify-end pb-2">

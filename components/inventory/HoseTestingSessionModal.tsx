@@ -7,6 +7,11 @@ export type HoseTestingStatus = "untested" | "passed" | "failed";
 export type HoseTestingSessionValues = {
 	testingDate: string;
 	tester: string;
+	testerType: "member" | "external";
+	memberId: string;
+	company: string;
+	notes: string;
+	mode: "session" | "quick";
 	hoseStatuses: Record<string, HoseTestingStatus>;
 };
 
@@ -22,6 +27,7 @@ interface HoseTestingSessionModalProps {
 	isOpen: boolean;
 	hoses: HoseTestingItem[];
 	defaultTester: string;
+	testerOptions: Array<{id:string;label:string}>;
 	departmentName?: string;
 	onClose: () => void;
 	onSave: (values: HoseTestingSessionValues) => Promise<boolean>;
@@ -39,7 +45,7 @@ function todayIsoDate() {
 export default function HoseTestingSessionModal({
 	isOpen,
 	hoses,
-	defaultTester,
+	testerOptions,
 	departmentName = "Department",
 	onClose,
 	onSave,
@@ -48,6 +54,10 @@ export default function HoseTestingSessionModal({
 }: HoseTestingSessionModalProps) {
 	const [testingDate, setTestingDate] = useState(todayIsoDate());
 	const [tester, setTester] = useState("");
+	const [testerType, setTesterType] = useState<"member" | "external">("member");
+	const [memberId, setMemberId] = useState("");
+	const [company, setCompany] = useState("");
+	const [notes, setNotes] = useState("");
 	const [hoseStatuses, setHoseStatuses] = useState<Record<string, HoseTestingStatus>>({});
 	const [sessionStep, setSessionStep] = useState<"testing" | "summary">("testing");
 	const [isFinishing, setIsFinishing] = useState(false);
@@ -63,7 +73,12 @@ export default function HoseTestingSessionModal({
 
 		if (resumeValues) {
 			setTestingDate(resumeValues.testingDate || todayIsoDate());
-			setTester(resumeValues.tester || defaultTester);
+			setTester(resumeValues.tester || "");
+			setTesterType(resumeValues.testerType || "external");
+			setMemberId(resumeValues.memberId || "");
+			setCompany(resumeValues.company || "");
+			setMode(resumeValues.mode || "session");
+			setNotes(resumeValues.notes || "");
 			setHoseStatuses(
 				Object.fromEntries(
 					hoses.map((hose) => [hose.id, resumeValues.hoseStatuses[hose.id] ?? "untested"]),
@@ -71,15 +86,19 @@ export default function HoseTestingSessionModal({
 			);
 			setSessionStep("summary");
 		} else {
+			setMode("session");
 			setTestingDate(todayIsoDate());
-			setTester(defaultTester);
+			setTester("");
+			setTesterType("member");
+			setMemberId("");
+			setCompany("");
+			setNotes("");
 			setHoseStatuses(Object.fromEntries(hoses.map((hose) => [hose.id, "untested"])));
 			setSessionStep("testing");
 		}
 
 		setIsFinishing(false);
 		setIsCreatingDeficiencies(false);
-		setMode("session");
 		setQuickInput("");
 		setQuickSelectedHoseId("");
 	}, [isOpen, resumeValues]);
@@ -199,6 +218,9 @@ export default function HoseTestingSessionModal({
 	};
 
 	const quickSelectedHose = hoses.find((hose) => hose.id === quickSelectedHoseId) ?? null;
+	const summaryTester = mode === "session" && testerType === "member"
+		? testerOptions.find((option) => option.id === memberId)?.label ?? ""
+		: tester || (mode === "quick" ? "Department Quick Test" : "");
 	const quickRemainingCount = Math.max(0, hoses.length - quickPassedCount - quickFailedCount);
 
 	const formatSummaryDate = (isoDate: string) => {
@@ -253,7 +275,7 @@ export default function HoseTestingSessionModal({
   <div class="section muted">
     <div>${departmentName}</div>
     <div>Testing Date: ${reportDate}</div>
-    <div>Tester: ${tester || "-"}</div>
+    <div>Tester: ${summaryTester || "-"}</div>
   </div>
 
   <div class="section">
@@ -334,6 +356,11 @@ export default function HoseTestingSessionModal({
 			const saved = await onSave({
 				testingDate,
 				tester,
+				testerType,
+				memberId,
+				company,
+				notes,
+				mode,
 				hoseStatuses,
 			});
 			setIsFinishing(false);
@@ -366,9 +393,14 @@ export default function HoseTestingSessionModal({
 					hasActiveDeficiency: row.hasActiveDeficiency,
 				})),
 				{
-				testingDate,
-				tester,
-				hoseStatuses,
+					testingDate,
+					tester,
+					testerType,
+					memberId,
+					company,
+					notes,
+					mode,
+					hoseStatuses,
 				},
 			);
 			setIsCreatingDeficiencies(false);
@@ -473,7 +505,10 @@ export default function HoseTestingSessionModal({
 							</div>
 							<div>
 								<p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Tester</p>
-								<p className="mt-1 text-sm text-neutral-200">{tester || "-"}</p>
+								<p className="mt-1 text-sm text-neutral-200">{summaryTester || "-"}</p>
+							<p className="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Testing Company</p>
+							<p className="mt-1 text-sm text-neutral-200">{company || "-"}</p>
+							{notes ? <><p className="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Session Notes</p><p className="mt-1 text-sm text-neutral-200">{notes}</p></> : null}
 							</div>
 						</div>
 
@@ -573,7 +608,7 @@ export default function HoseTestingSessionModal({
 						<div className="mt-4 grid gap-3 md:grid-cols-3">
 					<label className="grid gap-1.5">
 						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">
-							Testing Date
+							Testing Date *
 						</span>
 						<input
 							type="date"
@@ -584,16 +619,29 @@ export default function HoseTestingSessionModal({
 					</label>
 
 					<label className="grid gap-1.5 md:col-span-2">
-						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Tester</span>
-						<input
-							type="text"
-							value={tester}
-							onChange={(event) => setTester(event.target.value)}
-							placeholder="Tester name"
-							className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white placeholder:text-neutral-500 focus:border-red-500/50 focus:outline-none"
-						/>
+						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Tested By *</span>
+						<select value={testerType} onChange={(event) => { setTesterType(event.target.value as "member" | "external"); setMemberId(""); setTester(""); setCompany(""); }} className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white">
+							<option value="member">Department Member</option><option value="external">External Tester</option>
+						</select>
 					</label>
 				</div>
+				{testerType === "member" ? (
+					<label className="mt-3 grid gap-1.5">
+						<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Department Member *</span>
+						<select value={memberId} onChange={(event) => setMemberId(event.target.value)} className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white">
+							<option value="">Select department member</option>{testerOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+						</select>
+					</label>
+				) : (
+					<div className="mt-3 grid gap-3 md:grid-cols-2">
+						<label className="grid gap-1.5"><span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">External Tester Name *</span><input type="text" value={tester} onChange={(event) => setTester(event.target.value)} placeholder="Tester name" className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white" /></label>
+						<label className="grid gap-1.5"><span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Testing Company *</span><input type="text" value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Testing company" className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white" /></label>
+					</div>
+				)}
+						<label className="mt-3 grid gap-1.5">
+							<span className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-400">Session Notes</span>
+							<textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional notes for this testing session" className="w-full rounded-lg border border-white/10 bg-[#1b1b1b] px-3 py-2 text-sm text-white focus:border-red-500/50 focus:outline-none" />
+						</label>
 
 						<div className="mt-4 rounded-lg border border-white/10 bg-[#1b1b1b] p-4">
 					<div className="flex items-center justify-between gap-3">
@@ -658,10 +706,16 @@ export default function HoseTestingSessionModal({
 					<button
 						type="button"
 						disabled={selectedCount === 0 || !testingDate}
-						onClick={() => setSessionStep("summary")}
+						onClick={() => {
+							if (failedRowsMissingDeficiency.length > 0) {
+								setSessionStep("summary");
+							} else {
+								void finishSession();
+							}
+						}}
 						className="rounded-lg border border-red-500/40 bg-red-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
 					>
-						Save Test Session
+						Save Session
 					</button>
 				</div>
 					</>

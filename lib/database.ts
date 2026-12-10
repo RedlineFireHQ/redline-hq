@@ -14,8 +14,8 @@ export type ArchivedApparatusRow = {
   lifecycle_status: "active" | "archived" | null;
 };
 
-async function getOpenDeficiencyStatusId() {
-  const { data, error } = await supabase
+async function getOpenDeficiencyStatusId(client: SupabaseClient = supabase) {
+  const { data, error } = await client
     .from("deficiency_statuses")
     .select("id, name")
     .order("display_order", { ascending: true });
@@ -33,13 +33,23 @@ async function getOpenDeficiencyStatusId() {
   return typeof openStatus?.id === "string" ? openStatus.id : null;
 }
 
-export async function getApparatus(client?: SupabaseClient) {
+export async function getApparatus(client?: SupabaseClient, departmentId?: string | null) {
+  if (typeof departmentId === "string" && departmentId.trim().length === 0) {
+    return [];
+  }
+
   const targetClient = client ?? supabase;
-  const { data, error } = await targetClient
+  let query = targetClient
     .from("apparatus")
     .select("*")
     .eq("lifecycle_status", "active")
     .order("name");
+
+  if (typeof departmentId === "string") {
+    query = query.eq("department_id", departmentId);
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     console.error("[getApparatus] apparatus query failed", {
@@ -127,18 +137,21 @@ export async function getArchivedApparatus(
   }));
 }
 
-export async function getOpenDeficiencyCountsByApparatusIds(apparatusIds: string[]) {
+export async function getOpenDeficiencyCountsByApparatusIds(
+  apparatusIds: string[],
+  client: SupabaseClient = supabase,
+) {
   if (apparatusIds.length === 0) {
     return {};
   }
 
-  const openStatusId = await getOpenDeficiencyStatusId();
+  const openStatusId = await getOpenDeficiencyStatusId(client);
 
   if (!openStatusId) {
     return {};
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from("deficiencies")
     .select("apparatus_id")
     .eq("status", openStatusId)

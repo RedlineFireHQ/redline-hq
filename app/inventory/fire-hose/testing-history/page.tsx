@@ -222,6 +222,7 @@ export default async function FireHoseTestingHistoryPage({
 							</table>
 						</div>
 					</section>
+
 				</div>
 			
 		);
@@ -372,6 +373,7 @@ export default async function FireHoseTestingHistoryPage({
 						</table>
 					</div>
 				</section>
+
 			</div>
 		
 	);

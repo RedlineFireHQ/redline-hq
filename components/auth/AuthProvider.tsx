@@ -29,6 +29,7 @@ type MemberProfile = {
 type DepartmentProfile = {
 	id: string;
 	name: string;
+	logo_url: string | null;
 };
 
 type MemberPermissions = {

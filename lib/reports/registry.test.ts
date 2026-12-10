@@ -16,8 +16,8 @@ test("EMS report is available and exposes real report fields", () => {
   const reportTypeOptions = source.filters.find((filter) => filter.key === "report_type")?.options ?? [];
   assert.deepEqual(
     reportTypeOptions.map((option) => option.value),
-    ["certification-status", "training", "equipment", "supplies"],
-    "EMS report type options should map exactly to certification status, training, equipment, and supplies",
+    ["certification-status", "training", "equipment", "supplies", "pediatric-bag-complete", "drug-box-complete", "drug-box-narcotics", "drug-box-rsi"],
+    "EMS report type options should include core EMS reports plus pediatric bag and drug box inspection reports",
   );
   assert.ok(reportTypeOptions.some((option) => option.value === "certification-status"), "EMS report should include an EMS Certification Status option");
   assert.ok(reportTypeOptions.some((option) => option.value === "supplies"), "EMS report should include an EMS Supplies option");
@@ -155,4 +155,13 @@ test("Activity report is available with centralized timeline filters and columns
   assert.ok(columnKeys.has("action"), "Activity report should include action column");
   assert.ok(columnKeys.has("description"), "Activity report should include description column");
   assert.ok(columnKeys.has("related_item"), "Activity report should include related item column");
+});
+
+
+test("Physicals report exposes only the agreed administrative fields", () => {
+  const source = getReportSourceConfig("physicals");
+  assert.ok(source, "Physicals report source should exist");
+  assert.equal(source.availability, "available");
+  assert.deepEqual(source.columns.map((column) => column.key), ["member_name", "physical_date", "location", "doctor"]);
+  assert.deepEqual(source.filters.map((filter) => filter.key), ["member_id"]);
 });

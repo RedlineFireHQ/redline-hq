@@ -5,6 +5,7 @@ import { hasDepartmentPermission } from "@/lib/member-permissions";
 type CheckoutLikeItem = {
   supplyItemId?: unknown;
   quantity?: unknown;
+  expirationDate?: unknown;
 };
 
 type BaseTransactionPayload = {
@@ -17,6 +18,8 @@ type BaseTransactionPayload = {
 
 type CheckoutLikePayload = BaseTransactionPayload & {
   items?: unknown;
+  // Backward compatibility for clients that send one expiration date at the transaction level.
+  expirationDate?: unknown;
 };
 
 type CorrectionPayload = BaseTransactionPayload & {
@@ -168,6 +171,14 @@ export async function POST(request: Request) {
       return {
         supply_item_id: asTrimmedString(candidate.supplyItemId),
         quantity: parseNumber(candidate.quantity),
+        expiration_date:
+          transactionType === "Restock"
+            ? (typeof candidate.expirationDate === "string" && candidate.expirationDate.trim()
+                ? candidate.expirationDate.trim()
+                : typeof checkoutPayload.expirationDate === "string" && checkoutPayload.expirationDate.trim()
+                  ? checkoutPayload.expirationDate.trim()
+                  : null)
+            : null,
       };
     });
 
@@ -181,12 +192,18 @@ export async function POST(request: Request) {
       }
     }
 
+    for (const item of normalizedItems) {
+      if (item.expiration_date && !/^\d{4}-\d{2}-\d{2}$/.test(item.expiration_date)) {
+        return jsonResponse({ ok: false, error: "Enter a valid expiration date." }, 400);
+      }
+    }
+
     const destinationType = asTrimmedString(checkoutPayload.destinationType) || null;
     const destinationApparatusId = asTrimmedString(checkoutPayload.destinationApparatusId) || null;
     const destinationLabel = asTrimmedString(checkoutPayload.destinationLabel) || null;
     const notes = asTrimmedString(checkoutPayload.notes) || null;
 
-    const { data, error } = await supabase.rpc("apply_ems_supply_transaction", {
+    const { data, error } = await supabase.rpc("apply_ems_supply_transaction_with_expiration", {
       p_transaction_type: transactionType,
       p_items: normalizedItems,
       p_destination_type: destinationType,

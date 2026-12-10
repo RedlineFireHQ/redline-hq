@@ -25,7 +25,7 @@ Total score is 100% and uses four weighted buckets:
 
 ## Safety Precedence (OOS Gate)
 
-Numerical score does not override safety status.
+Safety status and numerical readiness are both enforced.
 
 Out of Service is triggered by any of the following:
 
@@ -33,7 +33,9 @@ Out of Service is triggered by any of the following:
 - Active Critical condition in Condition / Safety
 - Critical required equipment missing or unusable
 
-When OOS gate is true, readiness status is Out of Service even if numerical score is high.
+When the apparatus record is explicitly marked Out of Service, its overall numerical readiness score is 0% and it contributes 0% to the department apparatus composite. This applies even if its component configuration is incomplete; the component bucket values remain available as diagnostics where calculable.
+
+An active Critical condition or unusable critical required item also triggers Out of Service status. Those safety gates retain their existing bucket-based numerical deductions; they do not automatically invoke the explicit-status zero-score override.
 
 ## Deficiency Priority Mapping (Apparatus Condition / Safety only)
 
@@ -56,9 +58,15 @@ It does not alter:
 
 Terminology: Apparatus Check
 
-The due date is calculated as:
+The recurring due date is anchored to the active readiness configuration, not to the most recent inspection:
 
-- next due = last completed Apparatus Check + configured interval
+- Bay schedules use the assigned weekday and remain on that weekday every week; the first due date is the first assigned weekday after the schedule is activated (not a retroactive same-day due date).
+- Apparatus-specific check requirements use their effective_start_at plus the configured interval_days; the first due date is one full configured interval after activation.
+- Department defaults use their effective_start_at plus the configured interval_days; the first due date is one full configured interval after activation.
+- interval_days = 30 is the configured monthly (30-day) cadence.
+- A completed inspection satisfies the active cycle when it is completed on or after that cycle's due date and before the next scheduled due date.
+- A late completion restores the full 20 check points for the active cycle, but does not move the next due date.
+- Extra inspections before the next due date do not satisfy the next cycle or reset the recurring schedule.
 
 Configuration is department/apparatus specific and must not assume daily checks.
 
@@ -71,6 +79,14 @@ Cadence semantics are locked as:
 - No department can configure the penalty curve itself.
 
 Scoring profile behavior:
+
+All profiles follow the same completion rule:
+
+- Before the scheduled due date: full 20 points.
+- On the due date, before the check is completed: apply the profile's due-day deduction.
+- When the check is completed during the active cycle, restore all 20 check points.
+- Keep those 20 points until the next scheduled due date, even if additional inspections are recorded.
+- At the next due date, begin the next cycle; a check from the prior cycle does not satisfy it.
 
 Daily profile:
 

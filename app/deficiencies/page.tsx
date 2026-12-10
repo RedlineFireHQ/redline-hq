@@ -156,29 +156,27 @@ function normalizeApparatusOption(record: Record<string, unknown>): ApparatusOpt
 }
 
 async function resolveCurrentReporter() {
-	const {
-		data: { user },
-	} = await supabase.auth.getUser();
+  try {
+    const response = await fetch("/api/auth/current-member", { cache: "no-store" });
+    const payload = await response.json() as {
+      ok?: boolean;
+      member?: { id?: unknown; department_id?: unknown };
+      department?: { id?: unknown } | null;
+    };
+    if (!response.ok || payload.ok !== true) return null;
 
-	const email = user?.email?.trim();
-	if (!email) {
-		return null;
-	}
+    const memberId = typeof payload.member?.id === "string" ? payload.member.id : "";
+    const departmentId =
+      typeof payload.member?.department_id === "string"
+        ? payload.member.department_id
+        : typeof payload.department?.id === "string"
+          ? payload.department.id
+          : "";
 
-	const { data, error } = await supabase
-		.from("members")
-		.select("id")
-		.eq("email", email)
-		.maybeSingle();
-
-	if (error || !data) {
-		return null;
-	}
-
-	const row = data as Record<string, unknown>;
-	const memberId = typeof row.id === "string" ? row.id : "";
-
-	return memberId ? { memberId } : null;
+    return memberId && departmentId ? { memberId, departmentId } : null;
+  } catch {
+    return null;
+  }
 }
 
 function normalizeDeficiencyRelation(value: unknown): { name: string | null } | null {
@@ -583,12 +581,13 @@ function getDeficiencyEquipmentCategoryLabel(deficiency: Deficiency) {
 
 type DeficiencyStatusFilter = "all" | "open" | "in progress" | "resolved";
 
-async function fetchDeficiencies() {
+async function fetchDeficiencies(departmentId: string) {
 	const result = await supabase
 		.from("deficiencies")
 		.select(
 			"id, deficiency_number, description, reported_at, fire_hose_id, scba_cylinder_id, scba_pack_id, pager_id, pie_equipment_id, ems_equipment_id, ppe_item_id, rope_item_id, fire_extinguisher_id, misc_fire_equipment_id, fire_hose:fire_hose_id(inventory_number), scba_cylinder:scba_cylinder_id(cylinder_number), scba_pack:scba_pack_id(pack_number), pager:pager_id(pager_number), pie_equipment:pie_equipment_id(equipment_number), ems_equipment:ems_equipment_id(equipment_name), ppe_item:ppe_item_id(item_name), rope_item:rope_item_id(rope_name, rope_identifier), fire_extinguisher:fire_extinguisher_id(extinguisher_number, extinguisher_type), misc_fire_equipment:misc_fire_equipment_id(equipment_name, asset_number), category:deficiency_categories!fk_deficiencies_category(name), priority:deficiency_priorities!fk_deficiencies_priority(name), status:deficiency_statuses!fk_deficiencies_status(name), apparatus:apparatus!fk_deficiencies_apparatus(name)"
 		)
+		.eq("department_id", departmentId)
 		.order("reported_at", deficiencyReportedOrder);
 
 	if (result.error) {
@@ -710,22 +709,13 @@ function DeficienciesPageContent() {
 	const [submitErrorMessage, setSubmitErrorMessage] = useState<string | null>(null);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [formState, setFormState] = useState<ReportFormState>(initialFormState);
-	const [hasAutoOpenedFromReturnTarget, setHasAutoOpenedFromReturnTarget] = useState(false);
-
-	function buildReportDeficiencyHref() {
+	const reportDeficiencyHref = useMemo(() => {
 		const params = new URLSearchParams();
-
-		if (safeReturnTo) {
-			params.set("returnTo", safeReturnTo);
-		}
-
-		if (apparatusIdParam) {
-			params.set("apparatusId", apparatusIdParam);
-		}
-
+		if (safeReturnTo) params.set("returnTo", safeReturnTo);
+		if (apparatusIdParam) params.set("apparatusId", apparatusIdParam);
 		const query = params.toString();
 		return query ? `/deficiencies/report?${query}` : "/deficiencies/report";
-	}
+	}, [safeReturnTo, apparatusIdParam]);
 
 	const filteredDeficiencies = useMemo(() => {
 		const normalizedSearch = searchQuery.trim().toLowerCase();
@@ -829,7 +819,15 @@ function DeficienciesPageContent() {
 		setIsLoading(true);
 		setErrorMessage(null);
 
-		const { data, error } = await fetchDeficiencies();
+		const reporter = await resolveCurrentReporter();
+		if (!reporter) {
+			setErrorMessage("Unable to verify the active department. Please switch departments and try again.");
+			setDeficiencies([]);
+			setIsLoading(false);
+			return;
+		}
+
+		const { data, error } = await fetchDeficiencies(reporter.departmentId);
 
 		if (error) {
 			console.error("Code:", error.code);
@@ -869,20 +867,12 @@ function DeficienciesPageContent() {
 	}
 
 	useEffect(() => {
-		if (!hasInspectionReturnTarget || hasAutoOpenedFromReturnTarget || isModalOpen) {
+		if (!hasInspectionReturnTarget || isModalOpen) {
 			return;
 		}
 
-		router.push(buildReportDeficiencyHref());
-		setHasAutoOpenedFromReturnTarget(true);
-	}, [
-		hasAutoOpenedFromReturnTarget,
-		hasInspectionReturnTarget,
-		isModalOpen,
-		router,
-		safeReturnTo,
-		apparatusIdParam,
-	]);
+		router.push(reportDeficiencyHref);
+	}, [hasInspectionReturnTarget, isModalOpen, reportDeficiencyHref, router]);
 
 	useEffect(() => {
 		let isMounted = true;
@@ -891,7 +881,17 @@ function DeficienciesPageContent() {
 			setIsLoading(true);
 			setErrorMessage(null);
 
-			const { data, error } = await fetchDeficiencies();
+			const reporter = await resolveCurrentReporter();
+			if (!reporter) {
+				if (isMounted) {
+					setErrorMessage("Unable to verify the active department. Please switch departments and try again.");
+					setDeficiencies([]);
+					setIsLoading(false);
+				}
+				return;
+			}
+
+			const { data, error } = await fetchDeficiencies(reporter.departmentId);
 
 			if (error) {
 				console.error("Code:", error.code);
@@ -1014,7 +1014,7 @@ function DeficienciesPageContent() {
 		if (formState.photo) {
 			const originalName = formState.photo.name || "photo.jpg";
 			const sanitizedName = originalName.replace(/[^a-zA-Z0-9.-]/g, "_");
-			const photoPath = `${deficiencyId}/${Date.now()}-${sanitizedName}`;
+			const photoPath = `${reporter.departmentId}/${deficiencyId}/${Date.now()}-${sanitizedName}`;
 
 			const { error: uploadError } = await supabase.storage
 				.from("deficiency-photos")
@@ -1132,7 +1132,7 @@ function DeficienciesPageContent() {
 
 					<button
 						type="button"
-						onClick={() => router.push(buildReportDeficiencyHref())}
+						onClick={() => router.push(reportDeficiencyHref)}
 						className="inline-flex items-center justify-center rounded-xl border border-red-500/30 bg-red-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(184,18,18,0.25)] transition hover:bg-red-500"
 					>
 						Report Deficiency

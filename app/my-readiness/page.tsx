@@ -69,6 +69,7 @@ type TrainingEventRow = {
   is_ems_training: boolean;
   ems_core_topic: string | null;
   ems_needs_review: boolean;
+  status?: string | null;
 };
 
 type OutsideSubmissionRow = {
@@ -123,7 +124,8 @@ type TrainingCategoryRow = {
   id: string;
   name: string;
   active: boolean;
-  compliance_bucket?: string | null;
+  compliance_bucket: string | null;
+  system_key: string | null;
 };
 
 type EmsCourseDefinitionRow = {
@@ -691,7 +693,7 @@ export default async function MyReadinessPage() {
   if (attendedEventIds.length > 0) {
     const { data: eventsRows, error: eventsError } = await supabase
       .from("training_events")
-      .select("id, title, category_id, starts_at, hours_credit, is_ems_training, ems_core_topic, ems_needs_review")
+      .select("id, title, category_id, starts_at, hours_credit, is_ems_training, ems_core_topic, ems_needs_review, status")
       .eq("department_id", currentMember.departmentId)
       .in("id", attendedEventIds)
       .order("starts_at", { ascending: false });
@@ -719,7 +721,7 @@ export default async function MyReadinessPage() {
   if (categoryIds.length > 0) {
     const { data: categoryRows, error: categoryError } = await supabase
       .from("training_categories")
-      .select("id, name, compliance_bucket")
+      .select("id, name, compliance_bucket, system_key")
       .eq("department_id", currentMember.departmentId)
       .in("id", categoryIds);
 
@@ -736,7 +738,7 @@ export default async function MyReadinessPage() {
   ] = await Promise.all([
     supabase
       .from("training_categories")
-      .select("id, name, active")
+      .select("id, name, active, compliance_bucket, system_key")
       .eq("department_id", currentMember.departmentId)
       .order("name", { ascending: true }),
     supabase
@@ -759,6 +761,8 @@ export default async function MyReadinessPage() {
     id: String(row.id),
     name: typeof row.name === "string" ? row.name : "",
     active: typeof row.active === "boolean" ? row.active : true,
+    compliance_bucket: typeof row.compliance_bucket === "string" ? row.compliance_bucket : null,
+    system_key: typeof row.system_key === "string" ? row.system_key : null,
   }));
 
   const emsCourseDefinitions: EmsCourseDefinitionRow[] = (emsCourseDefinitionRows ?? []).map((row) => ({
@@ -958,23 +962,6 @@ export default async function MyReadinessPage() {
   // Every approved record counts toward the member's total, regardless of bucket.
   const calendarYearTotalTrainingHours =
     calendarYearFireTrainingHours + calendarYearEmsTrainingHours + calendarYearOtherTrainingHours;
-
-  const fireTrainingByCategoryMap = new Map<string, { categoryName: string; hours: number }>();
-  const emsTrainingByCategoryMap = new Map<string, { categoryName: string; hours: number }>();
-  const otherTrainingByCategoryMap = new Map<string, { categoryName: string; hours: number }>();
-
-  for (const row of calendarYearRecords) {
-    const key = row.categoryId ?? `uncategorized-${row.bucket}`;
-    const sourceMap =
-      row.bucket === "ems" ? emsTrainingByCategoryMap : row.bucket === "other" ? otherTrainingByCategoryMap : fireTrainingByCategoryMap;
-    const current = sourceMap.get(key) ?? { categoryName: row.categoryName, hours: 0 };
-    current.hours += row.hours;
-    sourceMap.set(key, current);
-  }
-
-  const fireTrainingBreakdown = Array.from(fireTrainingByCategoryMap.values()).sort((a, b) => b.hours - a.hours);
-  const emsTrainingBreakdown = Array.from(emsTrainingByCategoryMap.values()).sort((a, b) => b.hours - a.hours);
-  const otherTrainingBreakdown = Array.from(otherTrainingByCategoryMap.values()).sort((a, b) => b.hours - a.hours);
 
   const assignedDeficiencyIds = assignedDeficiencies.map((row) => row.id).filter((id) => typeof id === "string" && id.length > 0);
   let assignmentHistoryRows: DeficiencyAssignmentHistoryRow[] = [];
@@ -1291,16 +1278,6 @@ export default async function MyReadinessPage() {
           </div>
         </section>
 
-        <EmsContinuingEducationSection
-          emsRecordsCounted={emsTrainingRecords.length}
-          iowaProfile={activeIowaProfile}
-          nremtProfile={activeNremtProfile}
-          emsReadiness={emsReadiness}
-          warnings={firefighterVisibleEmsWarnings}
-          unclassifiedCount={displayUnclassifiedRecordIds.length}
-          emptyMessage="No EMS track profile configured for this member yet. Set Iowa/NREMT status on the Personnel profile."
-        />
-
          <section className="rounded-2xl border border-white/10 bg-neutral-900/70 p-5">
            <div className="flex items-center justify-between gap-3 border-b border-neutral-800 pb-4">
              <div>
@@ -1313,6 +1290,7 @@ export default async function MyReadinessPage() {
                categories={addTrainingCategories}
                emsCourseDefinitions={emsCourseDefinitions}
              />
+
            </div>
 
            <div className="mt-4 grid gap-3 md:grid-cols-4">
@@ -1395,62 +1373,23 @@ export default async function MyReadinessPage() {
              )}
            </div>
 
-           <div className="mt-4 rounded-xl border border-white/10 bg-[#121212] p-4">
-             <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-neutral-200">Training Breakdown</h3>
-             <p className="mt-1 text-xs text-neutral-500">Where your calendar-year training hours came from.</p>
-             <div className="mt-3 grid gap-3 lg:grid-cols-2 lg:items-start">
-               <div className="self-start rounded-lg border border-red-500/20 bg-[#151515] p-3">
-                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-red-300">Fire Training</p>
-                 {fireTrainingBreakdown.length === 0 ? (
-                   <p className="mt-2 text-sm text-neutral-400">No Fire training hours recorded this year.</p>
-                 ) : (
-                   <div className="mt-2 space-y-1.5">
-                     {fireTrainingBreakdown.map((row, index) => (
-                       <div key={`fire-${row.categoryName}-${index}`} className="flex items-center justify-between rounded-md border border-red-500/10 bg-white/[0.02] px-2.5 py-1.5 text-sm text-neutral-200">
-                         <span>{row.categoryName}</span>
-                         <span className="font-semibold text-red-100">{row.hours.toFixed(2)} hrs</span>
-                       </div>
-                     ))}
-                   </div>
-                 )}
-               </div>
 
-               <div className="self-start rounded-lg border border-sky-500/20 bg-[#151515] p-3">
-                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-sky-300">EMS Training</p>
-                 {emsTrainingBreakdown.length === 0 ? (
-                   <p className="mt-2 text-sm text-neutral-400">No EMS training hours recorded this year.</p>
-                 ) : (
-                   <div className="mt-2 space-y-1.5">
-                     {emsTrainingBreakdown.map((row, index) => (
-                       <div key={`ems-${row.categoryName}-${index}`} className="flex items-center justify-between rounded-md border border-sky-500/10 bg-white/[0.02] px-2.5 py-1.5 text-sm text-neutral-200">
-                         <span>{row.categoryName}</span>
-                         <span className="font-semibold text-sky-100">{row.hours.toFixed(2)} hrs</span>
-                       </div>
-                     ))}
-                   </div>
-                 )}
-               </div>
-
-               <div className="self-start rounded-lg border border-amber-500/20 bg-[#151515] p-3">
-                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-amber-300">Other Training</p>
-                 {otherTrainingBreakdown.length === 0 ? (
-                   <p className="mt-2 text-sm text-neutral-400">No other training hours recorded this year.</p>
-                 ) : (
-                   <div className="mt-2 space-y-1.5">
-                     {otherTrainingBreakdown.map((row, index) => (
-                       <div key={`other-${row.categoryName}-${index}`} className="flex items-center justify-between rounded-md border border-amber-500/10 bg-white/[0.02] px-2.5 py-1.5 text-sm text-neutral-200">
-                         <span>{row.categoryName}</span>
-                         <span className="font-semibold text-amber-100">{row.hours.toFixed(2)} hrs</span>
-                       </div>
-                     ))}
-                   </div>
-                 )}
-               </div>
-             </div>
-           </div>
          </section>
 
-         <section className="rounded-2xl border border-white/10 bg-neutral-900/70 p-6">
+         
+
+        <EmsContinuingEducationSection
+          emsRecordsCounted={emsTrainingRecords.length}
+          iowaProfile={activeIowaProfile}
+          nremtProfile={activeNremtProfile}
+          emsReadiness={emsReadiness}
+          warnings={firefighterVisibleEmsWarnings}
+          unclassifiedCount={displayUnclassifiedRecordIds.length}
+          emptyMessage="No EMS track profile configured for this member yet. Set Iowa/NREMT status on the Personnel profile."
+          compact
+        />
+
+<section className="rounded-2xl border border-white/10 bg-neutral-900/70 p-6">
            <div className="flex flex-col gap-3 border-b border-neutral-800 pb-4 md:flex-row md:items-end md:justify-between">
              <div>
                <h2 className="text-2xl font-semibold text-white">EMS Certifications</h2>
@@ -1466,7 +1405,7 @@ export default async function MyReadinessPage() {
                No EMS certifications are currently on your record.
              </div>
            ) : (
-             <div className="mt-4 space-y-3">
+             <div className="mt-4 max-h-[24rem] space-y-3 overflow-y-auto pr-2">
                {emsCertificationCards.map((row) => (
                  <div key={row.id} className="rounded-xl border border-white/10 bg-[#141414] px-4 py-3">
                    <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1514,7 +1453,7 @@ export default async function MyReadinessPage() {
                No general certifications are currently on your record.
              </div>
            ) : (
-             <div className="mt-4 space-y-3">
+             <div className="mt-4 max-h-[24rem] space-y-3 overflow-y-auto pr-2">
                {generalCertificationCards.map((row) => (
                  <div key={row.id} className="rounded-xl border border-white/10 bg-[#141414] px-4 py-3">
                    <div className="flex flex-wrap items-center justify-between gap-3">

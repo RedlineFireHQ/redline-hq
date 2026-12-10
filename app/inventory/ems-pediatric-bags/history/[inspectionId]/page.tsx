@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import DeletePediatricInspectionButton from "@/components/inventory/DeletePediatricInspectionButton";
+import EmsContainerReplacementPanel from "@/components/inventory/EmsContainerReplacementPanel";
 import EmsInventorySwitch from "@/components/inventory/EmsInventorySwitch";
 import { getCurrentMember } from "@/lib/current-member";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -150,6 +151,12 @@ export default async function PediatricHistoryDetailPage({ params }: PediatricHi
               ))}
             </div>
           </section>
+
+          <EmsContainerReplacementPanel
+            inspectionId={result.inspection.id}
+            title={`Pediatric Bag ${result.inspection.bagLabel} — Replacement Follow-up`}
+            onDone={() => {}}
+          />
         </>
       )}
     </div>

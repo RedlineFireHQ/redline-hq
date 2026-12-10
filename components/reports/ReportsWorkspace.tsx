@@ -5,8 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { buildDateRangeFromPreset, REPORT_DATE_PRESETS } from "@/lib/reports/date-range";
 import { REPORT_SOURCES } from "@/lib/reports/registry";
 import { getInventoryReportTypeOptions } from "@/lib/reports/inventory-report";
-import { reportToCsv } from "@/lib/reports/csv";
 import { PrintableReportTable } from "./PrintableReportTable";
+import RedOakEmsCompetencyPrintable from "./RedOakEmsCompetencyPrintable";
 import type {
 	ReportColumn,
 	ReportDatePresetKey,
@@ -21,6 +21,8 @@ import type {
 
 type ReportsWorkspaceProps = {
 	isAuthenticated: boolean;
+	isRedOakDepartment: boolean;
+	canViewPhysicals: boolean;
 	departmentName: string | null;
 	initialError?: string | null;
 	members: Array<{
@@ -58,6 +60,8 @@ type ReportsWorkspaceProps = {
 		status?: string | null;
 		location?: string | null;
 	}>;
+  pediatricBags: Array<{ id: string; name: string }>;
+  drugBoxes: Array<{ id: string; name: string }>;
 };
 
 type SortDirection = "asc" | "desc";
@@ -100,6 +104,10 @@ function resolveInitialFilterState(source: ReportSourceConfig | null) {
 			initial[filter.key] = "all-inspections";
 			continue;
 		}
+		if (source.key === "inspections" && (filter.key === "bag_label" || filter.key === "squad_number" || filter.key === "item_status")) {
+			initial[filter.key] = "all";
+			continue;
+		}
 		if (filter.type === "select" && filter.options && filter.options.length > 0) {
 			initial[filter.key] = filter.options[0].value;
 			continue;
@@ -137,6 +145,12 @@ function getVisibleEmsFilters(source: ReportSourceConfig | null, reportType: str
 		relevantKeys.add("supply_id");
 		relevantKeys.add("supply_status");
 		relevantKeys.add("supply_stock_level");
+	} else if (selectedType === "pediatric-bag-complete") {
+		relevantKeys.add("bag_label");
+		relevantKeys.add("item_status");
+	} else if (selectedType.startsWith("drug-box-")) {
+		relevantKeys.add("squad_number");
+		relevantKeys.add("item_status");
 	}
 
 	return source.filters.filter((filter) => relevantKeys.has(filter.key));
@@ -210,6 +224,9 @@ function getVisibleInspectionsFilters(source: ReportSourceConfig | null, reportT
 		relevantKeys.add("inspection_result");
 		relevantKeys.add("due_status");
 	}
+	if (selectedType.startsWith("pediatric-bag-")) relevantKeys.add("bag_label");
+	if (selectedType.startsWith("drug-box-")) relevantKeys.add("squad_number");
+	if (selectedType.startsWith("pediatric-bag-") || selectedType.startsWith("drug-box-")) relevantKeys.add("item_status");
 
 	return source.filters.filter((filter) => relevantKeys.has(filter.key));
 }
@@ -474,6 +491,8 @@ function ReportResultsTable({
 
 export default function ReportsWorkspace({
 	isAuthenticated,
+	isRedOakDepartment,
+	canViewPhysicals,
 	departmentName,
 	initialError = null,
 	members = [],
@@ -490,6 +509,8 @@ export default function ReportsWorkspace({
 	inspectionGroundLadders = [],
 	emsEquipment = [],
 	emsSupplies = [],
+	pediatricBags = [],
+	drugBoxes = [],
 }: ReportsWorkspaceProps) {
 	const [selectedCategory, setSelectedCategory] = useState<string>("");
 	const [searchTerm, setSearchTerm] = useState("");
@@ -602,8 +623,18 @@ export default function ReportsWorkspace({
 			...inspectionGroundLadders.map((item) => ({ value: item.id, label: item.name })),
 		];
 
-		return REPORT_SOURCES.map((source) => {
-			if (source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory") {
+		const pediatricBagOptions = [
+			{ value: "all", label: "All Pediatric Bags" },
+			...pediatricBags.map((item) => ({ value: item.name, label: item.name })),
+		];
+		const drugBoxOptions = [
+			{ value: "all", label: "All Drug Boxes" },
+			...drugBoxes.map((item) => ({ value: item.name, label: item.name })),
+		];
+
+		const visibleSources = REPORT_SOURCES.filter((source) => (source.key !== "red-oak-ems-competency" || isRedOakDepartment) && (source.key !== "physicals" || canViewPhysicals));
+		return visibleSources.map((source) => {
+			if (source.key !== "red-oak-ems-competency" && source.key !== "scba-mask-fit" && source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory" && source.key !== "meetings" && source.key !== "physicals") {
 				return source;
 			}
 
@@ -691,6 +722,14 @@ export default function ReportsWorkspace({
 						};
 					}
 
+					if (source.key === "inspections" && filter.key === "bag_label") {
+						return { ...filter, type: "select" as const, label: "Pediatric Bag", options: pediatricBagOptions };
+					}
+
+					if (source.key === "inspections" && filter.key === "squad_number") {
+						return { ...filter, type: "select" as const, label: "Drug Box / Squad", options: drugBoxOptions };
+					}
+
 					if (source.key === "inspections" && filter.key === "ground_ladder_id") {
 						return {
 							...filter,
@@ -759,6 +798,10 @@ export default function ReportsWorkspace({
 								{ value: "training", label: "EMS Training" },
 								{ value: "equipment", label: "EMS Equipment" },
 								{ value: "supplies", label: "EMS Supplies" },
+								{ value: "pediatric-bag-complete", label: "Pediatric Bag — Complete Inspection Detail" },
+								{ value: "drug-box-complete", label: "Drug Box — Complete Inspection Detail" },
+								{ value: "drug-box-narcotics", label: "Drug Box — Narcotics" },
+								{ value: "drug-box-rsi", label: "Drug Box — RSI" },
 							],
 						};
 					}
@@ -817,7 +860,7 @@ export default function ReportsWorkspace({
 				}),
 			};
 		});
-	}, [members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies]);
+	}, [isRedOakDepartment, canViewPhysicals, members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies, pediatricBags, drugBoxes]);
 
 	const selectedSource = useMemo(
 		() => reportSources.find((source) => source.key === selectedCategory) ?? null,
@@ -891,7 +934,7 @@ export default function ReportsWorkspace({
 		setSelectedCategory(categoryKey);
 		const source = reportSources.find((item) => item.key === categoryKey) ?? null;
 		setFilters(resolveInitialFilterState(source));
-		if (categoryKey === "personnel") {
+		if (categoryKey === "personnel" || categoryKey === "scba-mask-fit" || categoryKey === "physicals") {
 			setDateRange({ preset: "all-time", from: "2000-01-01", to: "2100-12-31" });
 		}
 		setResult(null);
@@ -953,7 +996,7 @@ export default function ReportsWorkspace({
 			return;
 		}
 
-		if (isCustomDateRange && (!dateRange.from || !dateRange.to)) {
+		if (!(selectedSource.key === "ems" && emsReportTypeValue === "supplies") && isCustomDateRange && (!dateRange.from || !dateRange.to)) {
 			setError({
 				ok: false,
 				errorCode: "INVALID_DATE_RANGE",
@@ -1018,7 +1061,6 @@ export default function ReportsWorkspace({
 	};
 
 	const canPrint = Boolean(result && !result.comingSoon && result.rows.length > 0);
-	const canExportPpe = Boolean(result && !result.comingSoon && result.columns.some((column) => column.key === "expiration_date") && result.rows.length > 0);
 	const isEmsCertificationStatusResult = Boolean(
 		result &&
 		result.source.key === "ems" &&
@@ -1077,6 +1119,7 @@ export default function ReportsWorkspace({
 					</div>
 				</div>
 
+{!(selectedSource?.key === "ems" && emsReportTypeValue === "supplies") ? (
 				<div className="mt-5 grid gap-4 xl:grid-cols-[220px_1fr]">
 					<div>
 						<label htmlFor="date-preset" className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
@@ -1125,6 +1168,7 @@ export default function ReportsWorkspace({
 						</div>
 					</div>
 				</div>
+				) : null}
 
 				{selectedSource && selectedSource.filters.length > 0 ? (
 					<div className="mt-5 border-t border-white/10 pt-4">
@@ -1214,24 +1258,7 @@ export default function ReportsWorkspace({
 					>
 						Print Report
 					</button>
-					{canExportPpe && result ? (
-						<button
-							type="button"
-							onClick={() => {
-								const url = URL.createObjectURL(new Blob([reportToCsv(result.columns, sortedRows)], { type: "text/csv;charset=utf-8" }));
-								const link = document.createElement("a");
-								link.href = url;
-								link.download = "ppe-inventory-report.csv";
-								document.body.appendChild(link);
-								link.click();
-								link.remove();
-								window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-							}}
-							className="rounded-xl border border-white/20 bg-[#151515] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1c1c1c]"
-						>
-							Export CSV
-						</button>
-					) : null}
+
 				</div>
 			</section>
 
@@ -1327,11 +1354,11 @@ export default function ReportsWorkspace({
 			</section>
 
 			{result && !result.comingSoon && result.rows.length > 0 ? (
-				<section className="hidden print:block">
-					<h1 className="text-2xl font-bold text-black">{result.source.name} Report</h1>
+				<section className="report-print-document hidden print:block">
+					<h1 className="text-2xl font-bold text-black">{result.source.name === "EMS Supplies" ? "EMS Supplies Inventory Report" : `${result.source.name}${result.source.key === "scba-mask-fit" ? "" : " Report"}`}</h1>
+					{result.source.key === "scba-mask-fit" && result.message ? <p className="text-sm text-black">{result.message}</p> : null}
 					<p className="mt-1 text-sm text-black">Department: {result.departmentName ?? "Unknown Department"}</p>
-					<p className="text-sm text-black">Reporting Period: {result.period.label}</p>
-					<p className="text-sm text-black">Period Basis: {result.period.basisLabel}</p>
+					{result.source.name === "EMS Supplies" ? <p className="text-sm text-black">Inventory Snapshot: {generatedDateLabel}</p> : <><p className="text-sm text-black">Reporting Period: {result.period.label}</p><p className="text-sm text-black">Period Basis: {result.period.basisLabel}</p></>}
 					<p className="text-sm text-black">Generated: {generatedDateLabel}</p>
 					{result.filtersApplied.length > 0 ? (
 						<p className="mt-2 text-sm text-black">
@@ -1345,7 +1372,11 @@ export default function ReportsWorkspace({
 					) : null}
 					<p className="mt-2 text-sm text-black">Records: {result.totalRows}</p>
 
-					<PrintableReportTable columns={result.columns} rows={result.rows} />
+					{result.source.key === "red-oak-ems-competency" ? (
+						<RedOakEmsCompetencyPrintable rows={result.rows} />
+					) : (
+						<PrintableReportTable columns={result.columns} rows={result.rows} />
+					)}
 				</section>
 			) : null}
 		</div>
