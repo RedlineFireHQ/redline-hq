@@ -239,3 +239,37 @@ grant execute on function public.claim_department_membership_by_code(text) to au
 -- This action checks authenticated membership and inventory permission internally.
 revoke all on function public.postpone_ems_container_replacement_actions(uuid) from public, anon;
 grant execute on function public.postpone_ems_container_replacement_actions(uuid) to authenticated;
+
+-- All helper resolvers that act on behalf of a department member use the
+-- same canonical membership link.
+create or replace function public.daily_log_actor(p_department_id uuid)
+returns table(member_id uuid,is_admin boolean)
+language sql stable security definer
+set search_path=public,pg_temp
+as $function$
+  select m.id, lower(btrim(m.role))='administrator'
+  from public.members m
+  join public.auth_user_department_memberships audm
+    on audm.auth_user_id=auth.uid()
+   and audm.department_id=m.department_id
+   and audm.member_id=m.id
+  where m.department_id=p_department_id and m.active=true
+    and auth.uid() is not null and m.auth_user_id=auth.uid()
+  order by m.id limit 1;
+$function$;
+
+create or replace function public.requesting_active_document_member(p_department_id uuid)
+returns table(member_id uuid,role text)
+language sql stable security definer
+set search_path=public,pg_temp
+as $function$
+  select m.id,lower(coalesce(m.role,''))
+  from public.members m
+  join public.auth_user_department_memberships audm
+    on audm.auth_user_id=auth.uid()
+   and audm.department_id=m.department_id
+   and audm.member_id=m.id
+  where m.department_id=p_department_id and coalesce(m.active,false)=true
+    and auth.uid() is not null and m.auth_user_id=auth.uid()
+  order by m.id limit 1;
+$function$;
