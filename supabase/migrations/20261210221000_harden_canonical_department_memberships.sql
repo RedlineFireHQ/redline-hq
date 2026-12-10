@@ -980,3 +980,150 @@ $function$;
 -- and the members lifecycle trigger. Client roles may read, never mutate them.
 revoke all on table public.auth_user_department_memberships from anon,authenticated;
 grant select on table public.auth_user_department_memberships to authenticated;
+
+-- Prevent ordinary department managers from directly assigning or stealing
+-- Auth identities on roster rows. Approved registration/admin-link workflows
+-- set a transaction-local flag and are independently authorized below.
+create or replace function public.guard_member_auth_user_link_changes()
+returns trigger language plpgsql
+set search_path=public,auth,pg_temp
+as $function$
+begin
+  if auth.uid() is not null
+     and coalesce(current_setting('app.allow_member_auth_link_change',true),'') <> 'true' then
+    if tg_op='INSERT' and new.auth_user_id is not null then
+      raise exception 'Member authentication links must be created through the approved account-link workflow.' using errcode='42501';
+    elsif tg_op='UPDATE' and new.auth_user_id is distinct from old.auth_user_id then
+      raise exception 'Member authentication links cannot be changed directly.' using errcode='42501';
+    end if;
+  end if;
+  return case when tg_op='DELETE' then old else new end;
+end;
+$function$;
+drop trigger if exists trg_guard_member_auth_user_link_changes on public.members;
+create trigger trg_guard_member_auth_user_link_changes
+before insert or update of auth_user_id on public.members
+for each row execute function public.guard_member_auth_user_link_changes();
+revoke all on function public.guard_member_auth_user_link_changes() from public,anon,authenticated;
+
+create or replace function public.link_member_auth_user_by_admin(
+  p_member_id uuid,p_department_id uuid,p_auth_user_id uuid
+)
+returns boolean language plpgsql security definer
+set search_path=public,auth,pg_temp
+as $function$
+declare v_member_email text; v_auth_email text;
+begin
+  if auth.uid() is null then raise exception 'Unauthorized.' using errcode='42501'; end if;
+  if p_member_id is null or p_department_id is null or p_auth_user_id is null then
+    raise exception 'Member, department, and account are required.' using errcode='22004';
+  end if;
+  if not public.can_manage_personnel(p_department_id) then
+    raise exception 'Forbidden: personnel management permission is required.' using errcode='42501';
+  end if;
+  select lower(btrim(coalesce(m.email,''))) into v_member_email
+  from public.members m
+  where m.id=p_member_id and m.department_id=p_department_id
+    and coalesce(m.active,false)=true and m.auth_user_id is null
+  for update;
+  if v_member_email is null or v_member_email='' then
+    raise exception 'The member is not available for account linking.' using errcode='23505';
+  end if;
+  select lower(btrim(coalesce(u.email,''))) into v_auth_email
+  from auth.users u where u.id=p_auth_user_id;
+  if v_auth_email is null or v_auth_email<>v_member_email then
+    raise exception 'The new account email does not match the member email.' using errcode='42501';
+  end if;
+  if exists(select 1 from public.auth_user_department_memberships audm where audm.auth_user_id=p_auth_user_id) then
+    raise exception 'This account already has department access.' using errcode='23505';
+  end if;
+  perform set_config('app.allow_member_auth_link_change','true',true);
+  update public.members set auth_user_id=p_auth_user_id
+  where id=p_member_id and department_id=p_department_id and auth_user_id is null;
+  if not found then raise exception 'Member account link changed before it could be saved.' using errcode='40001'; end if;
+  return true;
+end;
+$function$;
+revoke all on function public.link_member_auth_user_by_admin(uuid,uuid,uuid) from public,anon;
+grant execute on function public.link_member_auth_user_by_admin(uuid,uuid,uuid) to authenticated;
+
+create or replace function public.claim_department_membership_by_code(p_registration_code text)
+returns table(member_id uuid,department_id uuid,linked_auth_user_id uuid)
+language plpgsql security definer volatile
+set search_path=public,pg_temp
+as $function$
+declare v_department record; v_member record;
+v_auth_user_id uuid:=auth.uid(); v_auth_email text:=lower(btrim(coalesce(auth.email(),'')));
+begin
+  if v_auth_user_id is null then raise exception 'Unauthorized: authentication is required.'; end if;
+  select * into v_department from public.resolve_department_registration_code(p_registration_code) limit 1;
+  if v_department.department_id is null then raise exception 'Validation error: invalid department registration code.'; end if;
+  select * into v_member from public.members m
+  where m.department_id=v_department.department_id and lower(coalesce(m.email,''))=v_auth_email
+    and coalesce(m.active,false)=true limit 1;
+  if v_member.id is null then raise exception 'Validation error: no active roster member matches the authenticated account email.'; end if;
+  if v_member.auth_user_id is not null and v_member.auth_user_id<>v_auth_user_id then
+    raise exception 'Conflict: this roster member is already linked to a different authentication account.';
+  end if;
+  perform set_config('app.allow_member_auth_link_change','true',true);
+  update public.members set auth_user_id=v_auth_user_id where id=v_member.id;
+  insert into public.auth_user_department_memberships(auth_user_id,department_id,member_id,created_at,updated_at)
+  values(v_auth_user_id,v_member.department_id,v_member.id,now(),now())
+  on conflict(auth_user_id,department_id) do update set member_id=excluded.member_id,updated_at=now();
+  return query select v_member.id,v_member.department_id,v_auth_user_id;
+end;
+$function$;
+
+create or replace function public.provision_platform_admin_department()
+returns trigger language plpgsql security definer
+set search_path=public,auth,pg_temp
+as $function$
+declare v_admin record; v_member_id uuid;
+begin
+  perform set_config('app.allow_member_auth_link_change','true',true);
+  for v_admin in select pa.user_id,pa.email from public.platform_admins pa
+    where pa.is_active=true and pa.user_id is not null
+  loop
+    insert into public.members(department_id,first_name,last_name,email,role,active,auth_user_id,is_platform_owner)
+    values(new.id,'Redline HQ','IT Admin',v_admin.email,'Administrator',true,v_admin.user_id,true)
+    on conflict do nothing;
+    select m.id into v_member_id from public.members m
+    where m.department_id=new.id and m.auth_user_id=v_admin.user_id
+      and m.is_platform_owner=true and coalesce(m.active,false)=true limit 1;
+    if v_member_id is not null then
+      insert into public.auth_user_department_memberships(auth_user_id,department_id,member_id,created_at,updated_at)
+      values(v_admin.user_id,new.id,v_member_id,now(),now())
+      on conflict(auth_user_id,department_id) do update set member_id=excluded.member_id,updated_at=now();
+    end if;
+  end loop;
+  return new;
+end;
+$function$;
+
+create or replace function public.provision_platform_admin_user()
+returns trigger language plpgsql security definer
+set search_path=public,auth,pg_temp
+as $function$
+declare v_admin_email text; v_member record;
+begin
+  v_admin_email:=lower(btrim(coalesce(new.email,'')));
+  if v_admin_email<>'it@redlinefirehq.com' then return new; end if;
+  update public.platform_admins set user_id=new.id,is_active=true,updated_at=now()
+  where email=v_admin_email and (user_id is null or user_id=new.id);
+  if not found then return new; end if;
+  perform set_config('app.allow_member_auth_link_change','true',true);
+  insert into public.members(department_id,first_name,last_name,email,role,active,auth_user_id,is_platform_owner)
+  select d.id,'Redline HQ','IT Admin',v_admin_email,'Administrator',true,new.id,true
+  from public.departments d
+  where not exists(select 1 from public.members m where m.department_id=d.id and m.auth_user_id=new.id and m.is_platform_owner=true)
+  on conflict do nothing;
+  for v_member in select m.id,m.department_id from public.members m
+    where m.auth_user_id=new.id and m.is_platform_owner=true and coalesce(m.active,false)=true
+  loop
+    insert into public.auth_user_department_memberships(auth_user_id,department_id,member_id,created_at,updated_at)
+    values(new.id,v_member.department_id,v_member.id,now(),now())
+    on conflict(auth_user_id,department_id) do update set member_id=excluded.member_id,updated_at=now();
+  end loop;
+  return new;
+end;
+$function$;
