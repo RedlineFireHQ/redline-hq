@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { supabase } from "@/lib/supabase";
 import { isConfirmedActiveDepartment } from "@/lib/auth/department-switch-confirmation";
 
 type DepartmentOption = {
@@ -30,50 +29,20 @@ export default function DepartmentSwitcher() {
       return;
     }
 
-    // RLS scopes this to the user's own membership rows.
-    const { data, error: loadError } = await supabase
-      .from("members")
-      .select("department_id")
-      .eq("auth_user_id", authUserId)
-      .eq("active", true);
-
-    if (loadError) {
+    // Use the server endpoint: it validates canonical memberships and does
+    // not depend on client-side access to member rows.
+    const response = await fetch("/api/auth/set-active-department", { cache: "no-store" });
+    const result = await response.json().catch(() => null) as {
+      ok?: boolean;
+      departments?: DepartmentOption[];
+    } | null;
+    if (!response.ok || !result?.ok || !Array.isArray(result.departments)) {
       setOptions([]);
       return;
     }
-
-    const departmentIds = Array.from(
-      new Set(
-        (data ?? [])
-          .map((row) => (typeof row?.department_id === "string" ? row.department_id : ""))
-          .filter((id) => id.length > 0),
-      ),
-    );
-
-    if (departmentIds.length === 0) {
-      setOptions([]);
-      return;
-    }
-
-    const { data: departmentRows, error: departmentError } = await supabase
-      .from("departments")
-      .select("id, name")
-      .in("id", departmentIds)
-      .order("name", { ascending: true });
-
-    if (departmentError) {
-      setOptions([]);
-      return;
-    }
-
-    setOptions(
-      (departmentRows ?? [])
-        .map((row) => ({
-          id: typeof row?.id === "string" ? row.id : "",
-          name: typeof row?.name === "string" ? row.name : "",
-        }))
-        .filter((row) => row.id && row.name),
-    );
+    setOptions(result.departments.filter((row) =>
+      typeof row?.id === "string" && typeof row?.name === "string"
+    ));
   }, [authUserId]);
 
   useEffect(() => {
@@ -168,7 +137,7 @@ export default function DepartmentSwitcher() {
   }
 
   // Single-department (or loading) users don't need a switcher.
-  if (isLoading || options.length <= 1) {
+  if (isLoading || options.length === 0 || (options.length === 1 && Boolean(activeDepartmentId))) {
     return null;
   }
 
