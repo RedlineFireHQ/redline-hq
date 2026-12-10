@@ -1,0 +1,237 @@
+-- Canonical department membership hardening.
+-- Only active linked non-platform-owner members are backfilled. Platform admin
+-- access remains limited to platform_admins plus explicit department links.
+
+insert into public.auth_user_department_memberships
+  (auth_user_id, department_id, member_id, created_at, updated_at)
+select m.auth_user_id, m.department_id, m.id, now(), now()
+from public.members m
+where m.auth_user_id is not null
+  and coalesce(m.active,false) = true
+  and coalesce(m.is_platform_owner,false) = false
+on conflict (auth_user_id, department_id) do update
+set member_id = excluded.member_id, updated_at = now()
+where public.auth_user_department_memberships.member_id is null
+   or public.auth_user_department_memberships.member_id = excluded.member_id;
+
+-- Disable stale platform-admin placeholder rows incorrectly linked to a
+-- department user. Preserve the rows, but remove their auth/email authority.
+update public.members
+set auth_user_id = null,
+    active = false,
+    is_platform_owner = false,
+    email = 'disabled-platform-placeholder+' || id::text || '@invalid.local'
+where id in (
+  'c10377d4-cb94-42c3-8d11-66d3536a1097',
+  '94720c1c-af80-4dbe-99e7-93882ead17d0'
+)
+and auth_user_id = '5eeeff18-d9e4-4ee6-9243-5a367b3d0f9c';
+
+create or replace function public.member_has_app_permission(
+  p_department_id uuid,
+  p_permission_key text
+) returns boolean
+language plpgsql stable security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_member_id uuid;
+  v_role text;
+  v_special_enabled boolean;
+begin
+  if auth.uid() is null or p_department_id is null then return false; end if;
+
+  select m.id, lower(coalesce(m.role,'')), coalesce(m.special_permissions_enabled,false)
+    into v_member_id, v_role, v_special_enabled
+  from public.members m
+  join public.auth_user_department_memberships audm
+    on audm.auth_user_id = auth.uid()
+   and audm.department_id = m.department_id
+   and audm.member_id = m.id
+  where m.department_id = p_department_id
+    and m.auth_user_id = auth.uid()
+    and coalesce(m.active,false) = true
+  limit 1;
+
+  if v_member_id is null then return false; end if;
+  if v_role = 'administrator' then return true; end if;
+  if not v_special_enabled then return false; end if;
+
+  return exists (
+    select 1 from public.member_app_permissions map
+    where map.department_id = p_department_id
+      and map.member_id = v_member_id
+      and map.permission_key = p_permission_key
+  );
+end;
+$function$;
+
+create or replace function public.resolve_authenticated_member_context(
+  p_department_id uuid default null
+)
+returns table(
+  status text, member_id uuid, department_id uuid, role text,
+  special_permissions_enabled boolean, active_membership_count integer
+)
+language plpgsql stable security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_auth_user_id uuid := auth.uid();
+  v_count integer := 0;
+  v_row record;
+begin
+  if v_auth_user_id is null then
+    return query select 'unauthenticated'::text,null::uuid,null::uuid,null::text,null::boolean,0;
+    return;
+  end if;
+
+  select count(*)::integer into v_count
+  from public.auth_user_department_memberships audm
+  join public.members m
+    on m.id=audm.member_id and m.department_id=audm.department_id
+   and m.auth_user_id=audm.auth_user_id
+  where audm.auth_user_id=v_auth_user_id and coalesce(m.active,false)=true;
+
+  if p_department_id is not null then
+    select m.id member_id,m.department_id,lower(coalesce(m.role,'')) role,
+           coalesce(m.special_permissions_enabled,false) special_permissions_enabled
+      into v_row
+    from public.auth_user_department_memberships audm
+    join public.members m on m.id=audm.member_id and m.department_id=audm.department_id
+    where audm.auth_user_id=v_auth_user_id
+      and audm.department_id=p_department_id
+      and m.auth_user_id=v_auth_user_id
+      and coalesce(m.active,false)=true
+    limit 1;
+
+    if v_row.member_id is null then
+      return query select 'membership_not_found_for_department'::text,null::uuid,null::uuid,null::text,null::boolean,v_count;
+      return;
+    end if;
+    return query select 'ok'::text,v_row.member_id,v_row.department_id,v_row.role,v_row.special_permissions_enabled,v_count;
+    return;
+  end if;
+
+  if v_count=0 then
+    return query select 'no_active_membership'::text,null::uuid,null::uuid,null::text,null::boolean,0;
+    return;
+  elsif v_count>1 then
+    return query select 'department_selection_required'::text,null::uuid,null::uuid,null::text,null::boolean,v_count;
+    return;
+  end if;
+
+  select m.id member_id,m.department_id,lower(coalesce(m.role,'')) role,
+         coalesce(m.special_permissions_enabled,false) special_permissions_enabled
+    into v_row
+  from public.auth_user_department_memberships audm
+  join public.members m on m.id=audm.member_id and m.department_id=audm.department_id
+  where audm.auth_user_id=v_auth_user_id and m.auth_user_id=v_auth_user_id
+    and coalesce(m.active,false)=true
+  limit 1;
+
+  return query select 'ok'::text,v_row.member_id,v_row.department_id,v_row.role,v_row.special_permissions_enabled,1;
+end;
+$function$;
+
+create or replace function public.claim_department_membership_by_code(p_registration_code text)
+returns table(member_id uuid, department_id uuid, linked_auth_user_id uuid)
+language plpgsql security definer volatile
+set search_path = public, pg_temp
+as $function$
+declare
+  v_department record;
+  v_member record;
+  v_auth_user_id uuid := auth.uid();
+  v_auth_email text := lower(btrim(coalesce(auth.email(),'')));
+begin
+  if v_auth_user_id is null then raise exception 'Unauthorized: authentication is required.'; end if;
+  select * into v_department
+  from public.resolve_department_registration_code(p_registration_code) limit 1;
+  if v_department.department_id is null then raise exception 'Validation error: invalid department registration code.'; end if;
+
+  select * into v_member from public.members m
+  where m.department_id=v_department.department_id
+    and lower(coalesce(m.email,''))=v_auth_email
+    and coalesce(m.active,false)=true limit 1;
+  if v_member.id is null then raise exception 'Validation error: no active roster member matches the authenticated account email.'; end if;
+  if v_member.auth_user_id is not null and v_member.auth_user_id<>v_auth_user_id then
+    raise exception 'Conflict: this roster member is already linked to a different authentication account.';
+  end if;
+
+  update public.members set auth_user_id=v_auth_user_id where id=v_member.id;
+  insert into public.auth_user_department_memberships(auth_user_id,department_id,member_id,created_at,updated_at)
+  values(v_auth_user_id,v_member.department_id,v_member.id,now(),now())
+  on conflict(auth_user_id,department_id) do update
+  set member_id=excluded.member_id,updated_at=now();
+
+  return query select v_member.id,v_member.department_id,v_auth_user_id;
+end;
+$function$;
+
+create or replace function public.provision_platform_admin_department()
+returns trigger language plpgsql security definer
+set search_path = public, auth, pg_temp
+as $function$
+declare v_admin record; v_member_id uuid;
+begin
+  for v_admin in
+    select pa.user_id,pa.email from public.platform_admins pa
+    where pa.is_active=true and pa.user_id is not null
+  loop
+    insert into public.members(department_id,first_name,last_name,email,role,active,auth_user_id,is_platform_owner)
+    values(new.id,'Redline HQ','IT Admin',v_admin.email,'Administrator',true,v_admin.user_id,true)
+    on conflict do nothing;
+    select m.id into v_member_id from public.members m
+    where m.department_id=new.id and m.auth_user_id=v_admin.user_id
+      and m.is_platform_owner=true and coalesce(m.active,false)=true limit 1;
+    if v_member_id is not null then
+      insert into public.auth_user_department_memberships(auth_user_id,department_id,member_id,created_at,updated_at)
+      values(v_admin.user_id,new.id,v_member_id,now(),now())
+      on conflict(auth_user_id,department_id) do update
+      set member_id=excluded.member_id,updated_at=now();
+    end if;
+  end loop;
+  return new;
+end;
+$function$;
+
+create or replace function public.provision_platform_admin_user()
+returns trigger language plpgsql security definer
+set search_path = public, auth, pg_temp
+as $function$
+declare v_admin_email text; v_member record;
+begin
+  v_admin_email:=lower(btrim(coalesce(new.email,'')));
+  if v_admin_email<>'it@redlinefirehq.com' then return new; end if;
+  update public.platform_admins set user_id=new.id,is_active=true,updated_at=now()
+  where email=v_admin_email and (user_id is null or user_id=new.id);
+  if not found then return new; end if;
+
+  insert into public.members(department_id,first_name,last_name,email,role,active,auth_user_id,is_platform_owner)
+  select d.id,'Redline HQ','IT Admin',v_admin_email,'Administrator',true,new.id,true
+  from public.departments d
+  where not exists(select 1 from public.members m where m.department_id=d.id and m.auth_user_id=new.id and m.is_platform_owner=true)
+  on conflict do nothing;
+
+  for v_member in
+    select m.id,m.department_id from public.members m
+    where m.auth_user_id=new.id and m.is_platform_owner=true and coalesce(m.active,false)=true
+  loop
+    insert into public.auth_user_department_memberships(auth_user_id,department_id,member_id,created_at,updated_at)
+    values(new.id,v_member.department_id,v_member.id,now(),now())
+    on conflict(auth_user_id,department_id) do update
+    set member_id=excluded.member_id,updated_at=now();
+  end loop;
+  return new;
+end;
+$function$;
+
+-- Trigger functions and legacy account creation are not client RPC endpoints.
+revoke all on function public.provision_platform_admin_department() from public, anon, authenticated;
+revoke all on function public.provision_platform_admin_user() from public, anon, authenticated;
+revoke all on function public.register_department_member_account(text,text,text) from public, anon, authenticated;
+revoke all on function public.validate_department_registration_candidate(text,text) from public, authenticated;
+grant execute on function public.validate_department_registration_candidate(text,text) to anon;
+revoke all on function public.claim_department_membership_by_code(text) from public, anon;
+grant execute on function public.claim_department_membership_by_code(text) to authenticated;
