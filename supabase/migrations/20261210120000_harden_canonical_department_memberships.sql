@@ -498,3 +498,66 @@ $old$,v_dept);
   execute v_def;
 end loop;
 end $$;
+
+-- Pediatric checks, inspection deletion, and outside-training submissions
+-- require the exact active membership link for their record's department.
+do $$
+declare v_def text; v_old text; v_new text;
+begin
+  v_def:=pg_get_functiondef('public.complete_pediatric_bag_check(uuid,text,text)'::regprocedure);
+  v_old := $old$
+    select m.id, m.department_id
+    into v_requester_id, v_requester_department_id
+    from public.members m
+    where m.auth_user_id = auth.uid()
+      and m.department_id = v_session.department_id
+      and coalesce(m.active, false) = true
+    order by m.id
+    limit 1;
+$old$;
+  v_new:=replace(v_old,'from public.members m','from public.members m join public.auth_user_department_memberships audm on audm.auth_user_id=auth.uid() and audm.member_id=m.id and audm.department_id=m.department_id');
+  if position(v_old in v_def)=0 then raise exception 'Pediatric session membership resolver not found'; end if;
+  v_def:=replace(v_def,v_old,v_new);
+  v_def:=replace(v_def,'if v_requester_id is null then' || E'\\n    select lower(coalesce(u.email','if v_requester_id is null and auth.uid() is null then' || E'\\n    select lower(coalesce(u.email');
+  execute v_def;
+
+  foreach v_old in array array['delete_drug_box_inspection(uuid)','delete_pediatric_bag_inspection(uuid)'] loop
+    v_def:=pg_get_functiondef(v_old::regprocedure);
+    v_new := $select$
+    select m.id
+    into v_requester_id
+    from public.members m
+    join public.auth_user_department_memberships audm
+      on audm.auth_user_id=auth.uid() and audm.member_id=m.id and audm.department_id=m.department_id
+    where m.auth_user_id = auth.uid()
+      and m.department_id = v_inspection.department_id
+      and coalesce(m.active, false) = true
+    order by m.id limit 1;
+$select$;
+    v_def:=replace(v_def,'if auth.uid() is not null then' || E'\\n    select m.id' || E'\\n    into v_requester_id' || E'\\n    from public.members m' || E'\\n    where m.auth_user_id = auth.uid()' || E'\\n      and m.department_id = v_inspection.department_id' || E'\\n      and coalesce(m.active, false) = true' || E'\\n    order by m.id' || E'\\n    limit 1;' || E'\\n  end if;', 'if auth.uid() is not null then' || E'\\n' || v_new || E'\\n  end if;');
+    v_def:=replace(v_def,'if v_requester_id is null then' || E'\\n    select lower(coalesce(u.email','if v_requester_id is null and auth.uid() is null then' || E'\\n    select lower(coalesce(u.email');
+    execute v_def;
+  end loop;
+
+  v_def:=pg_get_functiondef('public.create_outside_training_submission(uuid,text,uuid,date,numeric,boolean,text,uuid,boolean,text,text,text,uuid[],text[],uuid,uuid,text)'::regprocedure);
+  v_old := $old$
+  select m.id into v_owner_id
+  from public.members m
+  where m.department_id = p_department_id
+    and coalesce(m.active,false) = true
+    and (m.auth_user_id = auth.uid() or lower(m.email) = lower(coalesce(auth.email(),'')))
+  limit 1;
+$old$;
+  v_new := $new$
+  select m.id into v_owner_id
+  from public.members m
+  join public.auth_user_department_memberships audm
+    on audm.auth_user_id=auth.uid() and audm.member_id=m.id and audm.department_id=m.department_id
+  where m.department_id=p_department_id and m.auth_user_id=auth.uid()
+    and coalesce(m.active,false)=true
+  limit 1;
+$new$;
+  if position(v_old in v_def)=0 then raise exception 'Outside training membership resolver not found'; end if;
+  v_def:=replace(v_def,v_old,v_new);
+  execute v_def;
+end $$;
