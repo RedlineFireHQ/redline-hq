@@ -9,16 +9,16 @@ test("selects the exact department stored in the active-department cookie", () =
   assert.equal(selectCurrentMemberRow([elliott, redOak], "dept-red-oak"), redOak);
 });
 
-test("uses the unique administrator department when a stale cookie is present", () => {
+test("does not guess a department when a stale cookie is present", () => {
   const firefighter = { id: "member-cedar", department_id: "dept-cedar", role: "Firefighter" };
   const administrator = { ...elliott, role: "Administrator" };
-  assert.equal(selectCurrentMemberRow([firefighter, administrator], "dept-lewis"), administrator);
+  assert.equal(selectCurrentMemberRow([firefighter, administrator], "dept-lewis"), null);
 });
 
-test("uses the unique administrator department when there is no saved selection", () => {
+test("requires explicit selection for multiple departments even with one administrator role", () => {
   const firefighter = { id: "member-cedar", department_id: "dept-cedar", role: "Firefighter" };
   const administrator = { ...elliott, role: "Administrator" };
-  assert.equal(selectCurrentMemberRow([firefighter, administrator], ""), administrator);
+  assert.equal(selectCurrentMemberRow([firefighter, administrator], ""), null);
 });
 
 test("does not guess between multiple administrator departments", () => {
