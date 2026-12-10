@@ -870,7 +870,8 @@ export default function ScbaPackWorkspace({
 			await refreshPacks();
 			setIsFlowTestModalOpen(false);
 			setFlowTestErrorMessage(null);
-			setToastMessage(`Flow test saved for Pack ${editingRow.pack_number}.`);
+			setToastMessage(`Flow test saved for Pack ${editingRow.pack_number}. Opening the saved session so you can attach the tester's report.`);
+			router.push(`/inventory/scba-packs/flow-test-history?sessionId=${encodeURIComponent(sessionResult.data.id)}`);
 		})();
 	};
 
