@@ -691,3 +691,25 @@ begin
   if position(v_old in v_def)=0 then raise exception 'Outside training read email fallback not found'; end if;
   execute replace(v_def,v_old,v_new);
 end $$;
+
+-- Training member lookup must verify an active canonical department link.
+create or replace function public.get_active_department_training_members(p_department_id uuid)
+returns table(id uuid,first_name text,last_name text)
+language sql stable security definer
+set search_path=public,auth,pg_temp
+as $function$
+  select m.id,m.first_name,m.last_name
+  from public.members m
+  where m.department_id=p_department_id and coalesce(m.active,false)=true
+    and exists (
+      select 1 from public.members requester
+      join public.auth_user_department_memberships audm
+        on audm.auth_user_id=auth.uid()
+       and audm.member_id=requester.id
+       and audm.department_id=requester.department_id
+      where requester.department_id=p_department_id
+        and requester.auth_user_id=auth.uid()
+        and coalesce(requester.active,false)=true
+    )
+  order by m.last_name,m.first_name;
+$function$;
