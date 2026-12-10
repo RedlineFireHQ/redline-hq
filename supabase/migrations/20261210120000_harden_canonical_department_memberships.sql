@@ -640,3 +640,26 @@ revoke all on all tables in schema public from anon;
 revoke all on all sequences in schema public from anon;
 alter default privileges in schema public revoke all on tables from anon;
 alter default privileges in schema public revoke all on sequences from anon;
+
+-- A department member may reconcile apparatus OOS only when the underlying
+-- deficiency-resolution permission check allows it.
+do $$
+declare v_def text; v_anchor text; v_insert text;
+begin
+  v_def:=pg_get_functiondef('public.reconcile_apparatus_oos_after_deficiency_resolution(uuid)'::regprocedure);
+  v_anchor := $a$
+  if not found then
+    raise exception 'Deficiency not found.';
+  end if;
+$a$;
+  v_insert := $b$
+  if not found then
+    raise exception 'Deficiency not found.';
+  end if;
+  if auth.uid() is not null and not public.can_resolve_deficiency(p_deficiency_id) then
+    raise exception 'Forbidden: deficiency resolve permission is required.' using errcode='42501';
+  end if;
+$b$;
+  if position(v_anchor in v_def)=0 then raise exception 'Could not find deficiency authorization insertion point'; end if;
+  execute replace(v_def,v_anchor,v_insert);
+end $$;
