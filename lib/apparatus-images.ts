@@ -36,6 +36,10 @@ const RED_OAK_IMAGES: Record<string, string> = {
 };
 
 const MAPLE_RIDGE_IMAGES: Record<string, string> = {
+  "114": "/apparatus/mapleridge/114.jpg",
+  "115": "/apparatus/mapleridge/115.jpg",
+  "116": "/apparatus/mapleridge/116.jpg",
+  "117": "/apparatus/mapleridge/117.jpg",
   "130": "/apparatus/mapleridge/130.jpg",
 };
 
