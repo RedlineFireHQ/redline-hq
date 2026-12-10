@@ -82,14 +82,11 @@ export async function POST(request: Request, context: RouteContext) {
           };
         },
         linkMemberAuthUser: async ({ memberId, departmentId, authUserId }) => {
-          const { data, error } = await supabase
-            .from("members")
-            .update({ auth_user_id: authUserId })
-            .eq("id", memberId)
-            .eq("department_id", departmentId)
-            .is("auth_user_id", null)
-            .select("id")
-            .maybeSingle();
+          const { data, error } = await supabase.rpc("link_member_auth_user_by_admin", {
+            p_member_id: memberId,
+            p_department_id: departmentId,
+            p_auth_user_id: authUserId,
+          });
 
           if (error) {
             return {
@@ -99,8 +96,8 @@ export async function POST(request: Request, context: RouteContext) {
           }
 
           return {
-            linked: Boolean(data),
-            errorMessage: data ? null : "Unable to link member to the new auth account.",
+            linked: data === true,
+            errorMessage: data === true ? null : "Unable to link member to the new auth account.",
           };
         },
         deleteAuthUser: async ({ authUserId }) => {
