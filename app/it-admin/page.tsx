@@ -81,7 +81,7 @@ export default function ITAdminPage() {
       setError(result?.error || "Unable to open department.");
       return;
     }
-    router.push("/it-admin/workspace");
+    window.location.assign("/");
   }
 
   if (isLoading || checking) return <main className="min-h-screen bg-[#07090c] p-8 text-white">Loading IT administration...</main>;
