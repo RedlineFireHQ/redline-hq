@@ -145,7 +145,7 @@ export default async function ScbaPackFlowTestHistoryPage({
 		}
 		return <div className="mx-auto max-w-6xl space-y-6">
 			<div className="flex flex-wrap items-end justify-between gap-3">
-				<div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">SCBA Packs</p><h1 className="mt-2 text-3xl font-bold text-white">Flow Test History</h1><p className="mt-2 text-neutral-300">Saved flow-testing sessions and their attached reports.</p></div>
+				<div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">SCBA Packs</p><h1 className="mt-2 text-3xl font-bold text-white">Flow Test History</h1><p className="mt-2 text-neutral-300">Saved testing sessions. Open a session to review the tested packs and its supporting documents.</p></div>
 				<Link href="/inventory/scba-packs" className="rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-sm text-white">Back to SCBA Packs</Link>
 			</div>
 			{sessionsError ? <p role="alert" className="text-red-300">{sessionsError.message}</p> : null}
@@ -153,7 +153,6 @@ export default async function ScbaPackFlowTestHistoryPage({
 				const count = counts.get(session.id) ?? { total: 0, passed: 0, failed: 0 };
 				return <section key={session.id} className="space-y-3 rounded-xl border border-neutral-700 bg-[#2E2E2E] p-4">
 					<div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-white">{formatDate(session.test_date)} — {session.tester_name || session.tester || "Tester"}{session.company_name ? ", " + session.company_name : ""}</h2><p className="mt-1 text-sm text-neutral-300">{count.total} pack(s) tested · {count.passed} passed · {count.failed} failed</p>{(session.notes || session.session_notes) ? <p className="mt-1 text-sm text-neutral-400">{session.notes || session.session_notes}</p> : null}</div><Link href={`/inventory/scba-packs/flow-test-history?sessionId=${session.id}`} className="rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-sm text-white">View Session</Link></div>
-					<TestingSessionAttachments kind="scba-pack-flow" sessionId={session.id} />
 				</section>;
 			})}
 		</div>;
@@ -294,7 +293,6 @@ export default async function ScbaPackFlowTestHistoryPage({
 							<h2 className="font-bold text-white">{formatDate(session.test_date)} — {session.tester_name || session.tester || "Tester"}{session.company_name ? ", " + session.company_name : ""}</h2>
 							{(session.notes || session.session_notes) ? <p className="mt-1 text-sm text-neutral-300">{session.notes || session.session_notes}</p> : null}
 						</div>
-						<TestingSessionAttachments kind="scba-pack-flow" sessionId={session.id} />
 					</section>
 				))}
 			</div>
