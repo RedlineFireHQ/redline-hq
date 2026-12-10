@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -8,38 +9,62 @@ export const revalidate = 0;
 const COOKIE_NAME = "redline_active_department_id";
 
 async function getAuthenticatedMemberships() {
-  const supabase = await createSupabaseServerClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const authClient = await createSupabaseServerClient();
+  const { data: { user }, error: authError } = await authClient.auth.getUser();
   if (authError || !user?.id) {
-    return { error: "Not authenticated.", status: 401 as const, memberships: [] };
+    return { error: "Not authenticated.", status: 401 as const, memberships: [] as Array<{id:string;name:string}> };
   }
 
-  const { data: memberRows, error: memberError } = await supabase
+  // Use the service client only on the server to verify the signed-in user's
+  // canonical membership links. This is necessary before an active department
+  // cookie exists, when tenant RLS correctly refuses to guess a department.
+  const admin = createSupabaseAdminClient();
+  const { data: links, error: linkError } = await admin
+    .from("auth_user_department_memberships")
+    .select("department_id, member_id")
+    .eq("auth_user_id", user.id);
+
+  if (linkError) {
+    return { error: "Unable to verify department memberships.", status: 500 as const, memberships: [] as Array<{id:string;name:string}> };
+  }
+
+  const memberIds = Array.from(new Set((links ?? [])
+    .map((row) => typeof row.member_id === "string" ? row.member_id : "")
+    .filter(Boolean)));
+  if (memberIds.length === 0) {
+    return { error: "No active department membership was found.", status: 403 as const, memberships: [] as Array<{id:string;name:string}> };
+  }
+
+  const { data: members, error: memberError } = await admin
     .from("members")
-    .select("department_id, role")
+    .select("id, department_id, role")
+    .in("id", memberIds)
     .eq("auth_user_id", user.id)
     .eq("active", true);
 
   if (memberError) {
-    return { error: "Unable to verify department memberships.", status: 500 as const, memberships: [] };
+    return { error: "Unable to verify department memberships.", status: 500 as const, memberships: [] as Array<{id:string;name:string}> };
   }
 
-  const ids = Array.from(new Set((memberRows ?? [])
-    .map((row) => typeof row.department_id === "string" ? row.department_id : "")
+  const validMembers = (members ?? []).filter((member) =>
+    (links ?? []).some((link) => link.member_id === member.id && link.department_id === member.department_id)
+  );
+  const departmentIds = Array.from(new Set(validMembers
+    .map((member) => typeof member.department_id === "string" ? member.department_id : "")
     .filter(Boolean)));
 
-  if (ids.length === 0) {
-    return { error: "No active department membership was found.", status: 403 as const, memberships: [] };
+  if (departmentIds.length === 0) {
+    return { error: "No active department membership was found.", status: 403 as const, memberships: [] as Array<{id:string;name:string}> };
   }
 
-  const { data: departments, error: departmentError } = await supabase
+  const { data: departments, error: departmentError } = await admin
     .from("departments")
     .select("id, name")
-    .in("id", ids)
+    .in("id", departmentIds)
     .order("name", { ascending: true });
 
   if (departmentError) {
-    return { error: "Unable to load department names.", status: 500 as const, memberships: [] };
+    return { error: "Unable to load department names.", status: 500 as const, memberships: [] as Array<{id:string;name:string}> };
   }
 
   return {
@@ -47,22 +72,20 @@ async function getAuthenticatedMemberships() {
     status: 200 as const,
     memberships: (departments ?? [])
       .filter((row) => typeof row.id === "string" && typeof row.name === "string")
-      .map((row) => ({
-        ...row,
-        role: (memberRows ?? []).find((member) => member.department_id === row.id)?.role ?? null,
-      })),
+      .map((row) => ({ id: row.id as string, name: row.name as string })),
   };
 }
 
 export async function GET() {
   const result = await getAuthenticatedMemberships();
-  if (result.error) return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+  if (result.error) {
+    return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+  }
   return NextResponse.json({ ok: true, departments: result.memberships });
 }
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== request.nextUrl.origin) {
+  if (request.headers.get("origin") !== request.nextUrl.origin) {
     return NextResponse.json({ ok: false, error: "Invalid request origin." }, { status: 403 });
   }
 
@@ -73,7 +96,9 @@ export async function POST(request: NextRequest) {
   }
 
   const result = await getAuthenticatedMemberships();
-  if (result.error) return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+  if (result.error) {
+    return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+  }
 
   const selected = result.memberships.find((department) => department.id === departmentId);
   if (!selected) {
@@ -83,7 +108,7 @@ export async function POST(request: NextRequest) {
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, departmentId, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: request.nextUrl.protocol === "https:",
     sameSite: "lax",
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
