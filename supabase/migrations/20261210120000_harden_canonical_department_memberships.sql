@@ -321,3 +321,46 @@ $function$;
 revoke all on function public.create_ems_expiration_alert_test(integer) from public,anon,authenticated;
 revoke all on function public.create_ems_expiration_alert_test(integer,uuid) from public,anon;
 grant execute on function public.create_ems_expiration_alert_test(integer,uuid) to authenticated;
+
+-- Keep explicit memberships synchronized with active roster-account links.
+create or replace function public.sync_auth_user_department_membership()
+returns trigger language plpgsql security definer
+set search_path=public,pg_temp
+as $function$
+begin
+  if tg_op='DELETE' then
+    if old.auth_user_id is not null then
+      delete from public.auth_user_department_memberships
+      where auth_user_id=old.auth_user_id and department_id=old.department_id and member_id=old.id;
+    end if;
+    return old;
+  end if;
+  if tg_op='UPDATE' and old.auth_user_id is not null and (
+    old.auth_user_id is distinct from new.auth_user_id
+    or old.department_id is distinct from new.department_id
+    or coalesce(old.active,false) is distinct from coalesce(new.active,false)
+  ) then
+    delete from public.auth_user_department_memberships
+    where auth_user_id=old.auth_user_id and department_id=old.department_id and member_id=old.id;
+  end if;
+  if new.auth_user_id is not null and coalesce(new.active,false)=true then
+    insert into public.auth_user_department_memberships(auth_user_id,department_id,member_id,created_at,updated_at)
+    values(new.auth_user_id,new.department_id,new.id,now(),now())
+    on conflict(auth_user_id,department_id) do update
+    set member_id=excluded.member_id,updated_at=now();
+  end if;
+  return new;
+end;
+$function$;
+drop trigger if exists trg_sync_auth_user_department_membership on public.members;
+create trigger trg_sync_auth_user_department_membership
+after insert or update of auth_user_id,department_id,active or delete
+on public.members for each row
+execute function public.sync_auth_user_department_membership();
+delete from public.auth_user_department_memberships audm
+where not exists (
+  select 1 from public.members m
+  where m.id=audm.member_id and m.department_id=audm.department_id
+    and m.auth_user_id=audm.auth_user_id and coalesce(m.active,false)=true
+);
+revoke all on function public.sync_auth_user_department_membership() from public,anon,authenticated;
