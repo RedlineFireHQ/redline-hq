@@ -114,7 +114,7 @@ export default function AddDocumentPage() {
         return;
       }
 
-      const data = currentMemberPayload.member as Record<string, unknown>;
+      const row = currentMemberPayload.member as Record<string, unknown>;
 
       const roleValue = typeof row.role === "string" ? row.role.trim().toLowerCase() : "firefighter";
       const nextMember = {
