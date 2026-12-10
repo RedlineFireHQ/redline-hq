@@ -17,9 +17,10 @@ export function selectCurrentMemberRow(
   activeDepartmentId: string,
 ): MemberRow | null {
   if (activeDepartmentId) {
-    return rows.find((row) =>
+    const selected = rows.find((row) =>
       typeof row.department_id === "string" && row.department_id === activeDepartmentId
-    ) ?? null;
+    );
+    if (selected) return selected;
   }
   return rows.length === 1 ? rows[0] : null;
 }
@@ -56,11 +57,17 @@ export async function getCurrentMember(
 
   if (linkError || !links?.length) return null;
 
-  const validLinks = links.filter((link) =>
-    typeof link.member_id === "string" &&
-    typeof link.department_id === "string" &&
-    (!activeDepartmentId || link.department_id === activeDepartmentId)
+  const membershipLinks = links.filter((link) =>
+    typeof link.member_id === "string" && typeof link.department_id === "string"
   );
+  const selectedLinks = activeDepartmentId
+    ? membershipLinks.filter((link) => link.department_id === activeDepartmentId)
+    : [];
+  // A stale/missing cookie may fall back only when there is exactly one
+  // authorized membership. Multi-department accounts must select explicitly.
+  const validLinks = selectedLinks.length > 0
+    ? selectedLinks
+    : membershipLinks.length === 1 ? membershipLinks : [];
   if (validLinks.length === 0) return null;
 
   const memberIds = validLinks.map((link) => link.member_id);
