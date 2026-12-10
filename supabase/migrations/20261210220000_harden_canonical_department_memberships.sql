@@ -570,7 +570,7 @@ $new$;
   v_def:=replace(v_def,v_old,v_new);
   execute v_def;
   end if;
-end $;
+end $$;
 
 -- The pediatric session creator and SCBA mask-fit writer also require the
 -- exact department membership, not just a member row.
@@ -616,7 +616,7 @@ $new$;
   v_def:=replace(v_def,v_old,v_new);
   execute v_def;
   end if;
-end $;
+end $$;
 
 -- Department-scoped request resolver: exact authenticated user, member, and
 -- department link. The no-argument form is valid only for a single membership.
@@ -678,7 +678,7 @@ $b$;
   if position(v_anchor in v_def)=0 then raise exception 'Could not find deficiency authorization insertion point'; end if;
   execute replace(v_def,v_anchor,v_insert);
   end if;
-end $;
+end $$;
 
 -- Apparatus helper-participant selection and training history reads require
 -- an exact department membership link, never an email-only fallback.
@@ -712,7 +712,7 @@ begin
   if position(v_old in v_def)=0 then raise exception 'Outside training read email fallback not found'; end if;
   execute replace(v_def,v_old,v_new);
   end if;
-end $;
+end $$;
 
 -- Training member lookup must verify an active canonical department link.
 create or replace function public.get_active_department_training_members(p_department_id uuid)
