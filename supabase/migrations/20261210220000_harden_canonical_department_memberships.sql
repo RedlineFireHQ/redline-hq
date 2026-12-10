@@ -713,3 +713,116 @@ as $function$
     )
   order by m.last_name,m.first_name;
 $function$;
+
+-- RLS helper: a member is authenticated only through their exact active
+-- membership link, not a matching email or a stale auth_user_id.
+create or replace function public.is_valid_department_member(p_member_id uuid,p_department_id uuid)
+returns boolean language sql stable security definer
+set search_path=public,pg_temp
+as $function$
+  select auth.uid() is not null and exists (
+    select 1 from public.auth_user_department_memberships audm
+    join public.members m on m.id=audm.member_id and m.department_id=audm.department_id
+      and m.auth_user_id=audm.auth_user_id
+    where audm.auth_user_id=auth.uid() and audm.member_id=p_member_id
+      and audm.department_id=p_department_id and coalesce(m.active,false)=true
+  );
+$function$;
+revoke all on function public.is_valid_department_member(uuid,uuid) from public,anon;
+grant execute on function public.is_valid_department_member(uuid,uuid) to authenticated;
+
+-- Replace legacy email-based policy identity checks with the canonical helper.
+do $$
+declare r record; v_qual text; v_check text; v_new_qual text; v_new_check text; v_sql text; v_changed integer:=0;
+begin
+  for r in
+    select p.polname,n.nspname,c.relname,pg_get_expr(p.polqual,p.polrelid) qual,
+           pg_get_expr(p.polwithcheck,p.polrelid) with_check
+    from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public'
+      and (coalesce(pg_get_expr(p.polqual,p.polrelid),'') ilike '%auth.email%'
+        or coalesce(pg_get_expr(p.polwithcheck,p.polrelid),'') ilike '%auth.email%')
+  loop
+    v_qual:=r.qual; v_check:=r.with_check; v_new_qual:=v_qual; v_new_check:=v_check;
+    if v_new_qual is not null then
+      v_new_qual:=regexp_replace(v_new_qual,
+        $re$lower\(COALESCE\(([a-z_][a-z0-9_]*)\.email, ''::text\)\)\s*=\s*lower\(COALESCE\(\(\s*SELECT auth\.email\(\) AS email\s*\), ''::text\)\)$re$,
+        $rep$public.is_valid_department_member(\1.id,\1.department_id)$rep$,'gi');
+      v_new_qual:=regexp_replace(v_new_qual,
+        $re$lower\(([a-z_][a-z0-9_]*)\.email\)\s*=\s*lower\(COALESCE\(\(\s*SELECT auth\.email\(\) AS email\s*\), ''::text\)\)$re$,
+        $rep$public.is_valid_department_member(\1.id,\1.department_id)$rep$,'gi');
+      v_new_qual:=regexp_replace(v_new_qual,
+        $re$lower\(COALESCE\(([a-z_][a-z0-9_]*)\.email, ''\)\)\s*=\s*lower\(COALESCE\(auth\.email\(\), ''\)\)$re$,
+        $rep$public.is_valid_department_member(\1.id,\1.department_id)$rep$,'gi');
+    end if;
+    if v_new_check is not null then
+      v_new_check:=regexp_replace(v_new_check,
+        $re$lower\(COALESCE\(([a-z_][a-z0-9_]*)\.email, ''::text\)\)\s*=\s*lower\(COALESCE\(\(\s*SELECT auth\.email\(\) AS email\s*\), ''::text\)\)$re$,
+        $rep$public.is_valid_department_member(\1.id,\1.department_id)$rep$,'gi');
+      v_new_check:=regexp_replace(v_new_check,
+        $re$lower\(([a-z_][a-z0-9_]*)\.email\)\s*=\s*lower\(COALESCE\(\(\s*SELECT auth\.email\(\) AS email\s*\), ''::text\)\)$re$,
+        $rep$public.is_valid_department_member(\1.id,\1.department_id)$rep$,'gi');
+      v_new_check:=regexp_replace(v_new_check,
+        $re$lower\(COALESCE\(([a-z_][a-z0-9_]*)\.email, ''\)\)\s*=\s*lower\(COALESCE\(auth\.email\(\), ''\)\)$re$,
+        $rep$public.is_valid_department_member(\1.id,\1.department_id)$rep$,'gi');
+    end if;
+    if v_new_qual is distinct from v_qual or v_new_check is distinct from v_check then
+      v_sql:=format('ALTER POLICY %I ON %I.%I',r.polname,r.nspname,r.relname);
+      if v_new_qual is not null then v_sql:=v_sql||format(' USING (%s)',v_new_qual); end if;
+      if v_new_check is not null then v_sql:=v_sql||format(' WITH CHECK (%s)',v_new_check); end if;
+      execute v_sql; v_changed:=v_changed+1;
+    end if;
+  end loop;
+end $$;
+
+-- Replace direct member-row auth UUID predicates too. Preserve aliases for
+-- auth_user_department_memberships, whose auth_user_id is itself canonical.
+do $$
+declare r record; a text; v_qual text; v_check text; v_new_qual text; v_new_check text;
+v_sql text; v_pattern text; v_replacement text;
+begin
+  for r in
+    select p.polname,n.nspname,c.relname,pg_get_expr(p.polqual,p.polrelid) qual,
+           pg_get_expr(p.polwithcheck,p.polrelid) with_check
+    from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public'
+  loop
+    v_qual:=r.qual; v_check:=r.with_check; v_new_qual:=v_qual; v_new_check:=v_check;
+    for a in
+      select distinct (regexp_matches(coalesce(v_new_qual,'')||' '||coalesce(v_new_check,''),
+        $re$(?:FROM|JOIN)\s+(?:public\.)?auth_user_department_memberships\s+([a-z_][a-z0-9_]*)$re$,'gi'))[1]
+    loop
+      v_pattern:=format('\\m%s\\.auth_user_id',a);
+      if v_new_qual is not null then v_new_qual:=regexp_replace(v_new_qual,v_pattern,format('__protected_%s_auth_user_id',a),'gi'); end if;
+      if v_new_check is not null then v_new_check:=regexp_replace(v_new_check,v_pattern,format('__protected_%s_auth_user_id',a),'gi'); end if;
+    end loop;
+    for a in
+      select distinct (regexp_matches(coalesce(v_new_qual,'')||' '||coalesce(v_new_check,''),
+        $re$(?:FROM|JOIN)\s+(?:public\.)?members\s+([a-z_][a-z0-9_]*)$re$,'gi'))[1]
+    loop
+      v_replacement:=format('public.is_valid_department_member(%s.id,%s.department_id)',a,a);
+      v_pattern:=format('\\m%s\\.auth_user_id\\s*=\\s*\\(\\s*SELECT auth\\.uid\\(\\) AS uid\\s*\\)',a);
+      if v_new_qual is not null then v_new_qual:=regexp_replace(v_new_qual,v_pattern,v_replacement,'gi'); end if;
+      if v_new_check is not null then v_new_check:=regexp_replace(v_new_check,v_pattern,v_replacement,'gi'); end if;
+      v_pattern:=format('\\m%s\\.auth_user_id\\s*=\\s*auth\\.uid\\(\\)',a);
+      if v_new_qual is not null then v_new_qual:=regexp_replace(v_new_qual,v_pattern,v_replacement,'gi'); end if;
+      if v_new_check is not null then v_new_check:=regexp_replace(v_new_check,v_pattern,v_replacement,'gi'); end if;
+      v_pattern:=format('\\m%s\\.auth_user_id\\s*=\\s*\\(\\s*SELECT\\s*\\(\\s*SELECT auth\\.uid\\(\\) AS uid\\s*\\) AS uid\\s*\\)',a);
+      if v_new_qual is not null then v_new_qual:=regexp_replace(v_new_qual,v_pattern,v_replacement,'gi'); end if;
+      if v_new_check is not null then v_new_check:=regexp_replace(v_new_check,v_pattern,v_replacement,'gi'); end if;
+    end loop;
+    for a in
+      select distinct (regexp_matches(coalesce(v_qual,'')||' '||coalesce(v_check,''),
+        $re$(?:FROM|JOIN)\s+(?:public\.)?auth_user_department_memberships\s+([a-z_][a-z0-9_]*)$re$,'gi'))[1]
+    loop
+      if v_new_qual is not null then v_new_qual:=replace(v_new_qual,format('__protected_%s_auth_user_id',a),a||'.auth_user_id'); end if;
+      if v_new_check is not null then v_new_check:=replace(v_new_check,format('__protected_%s_auth_user_id',a),a||'.auth_user_id'); end if;
+    end loop;
+    if v_new_qual is distinct from v_qual or v_new_check is distinct from v_check then
+      v_sql:=format('ALTER POLICY %I ON %I.%I',r.polname,r.nspname,r.relname);
+      if v_new_qual is not null then v_sql:=v_sql||format(' USING (%s)',v_new_qual); end if;
+      if v_new_check is not null then v_sql:=v_sql||format(' WITH CHECK (%s)',v_new_check); end if;
+      execute v_sql;
+    end if;
+  end loop;
+end $$;
