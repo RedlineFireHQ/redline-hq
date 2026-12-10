@@ -874,3 +874,55 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Every private deficiency-photo path must be authorized by the owning
+-- department's canonical membership, including legacy and maintenance paths.
+alter policy authenticated_can_view_deficiency_photos on storage.objects
+using (
+  bucket_id='deficiency-photos'
+  and auth.uid() is not null
+  and (
+    (
+      split_part(name,'/',2)='maintenance'
+      and exists (
+        select 1 from public.maintenance_records mr
+        where mr.id::text=split_part(objects.name,'/',3)
+          and mr.department_id::text=split_part(objects.name,'/',1)
+          and exists (select 1 from public.members m
+            where m.department_id=mr.department_id
+              and public.is_valid_department_member(m.id,m.department_id))
+      )
+    )
+    or
+    (
+      split_part(name,'/',2)<>'maintenance'
+      and exists (
+        select 1 from public.deficiencies d
+        where d.id::text=split_part(objects.name,'/',2)
+          and d.department_id::text=split_part(objects.name,'/',1)
+          and exists (select 1 from public.members m
+            where m.department_id=d.department_id
+              and public.is_valid_department_member(m.id,m.department_id))
+      )
+    )
+    or
+    (
+      split_part(name,'/',2)<>'maintenance'
+      and exists (
+        select 1 from public.deficiencies d
+        where d.id::text=split_part(objects.name,'/',1)
+          and exists (select 1 from public.members m
+            where m.department_id=d.department_id
+              and public.is_valid_department_member(m.id,m.department_id))
+      )
+    )
+    or
+    (
+      split_part(name,'/',2) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      and owner_id=(select auth.uid())::text
+      and exists (select 1 from public.members m
+        where m.department_id::text=split_part(objects.name,'/',1)
+          and public.is_valid_department_member(m.id,m.department_id))
+    )
+  )
+);
