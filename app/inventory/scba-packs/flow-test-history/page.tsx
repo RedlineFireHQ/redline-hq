@@ -295,7 +295,7 @@ export default async function ScbaPackFlowTestHistoryPage({
 						</div>
 						<Link href={`/inventory/scba-packs/flow-test-history?sessionId=${session.id}`} className="rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-sm text-white">View Session & Documents</Link>
 					</section>
-				))}}
+				))}
 			</div>
 		
 	);
