@@ -40,7 +40,18 @@ const MAPLE_RIDGE_IMAGES: Record<string, string> = {
   "115": "/apparatus/mapleridge/115.jpg",
   "116": "/apparatus/mapleridge/116.jpg",
   "117": "/apparatus/mapleridge/117.jpg",
+  "120": "/apparatus/mapleridge/120.jpg",
+  "121": "/apparatus/mapleridge/121.jpg",
   "130": "/apparatus/mapleridge/130.jpg",
+  "131": "/apparatus/mapleridge/131.jpg",
+  "135": "/apparatus/mapleridge/135.jpg",
+  "140": "/apparatus/mapleridge/140.jpg",
+  "141": "/apparatus/mapleridge/141.jpg",
+  "142": "/apparatus/mapleridge/142.jpg",
+  "145": "/apparatus/mapleridge/145.jpg",
+  "rofd ranger": "/apparatus/mapleridge/ROFD-Ranger.jpg",
+  "special operations trailer": "/apparatus/mapleridge/Special-Operations-Trailer.jpg",
+  "station generator": "/apparatus/mapleridge/Station-Generator.jpg",
 };
 
 const DEPARTMENT_IMAGES = new Map<string, Record<string, string>>([
