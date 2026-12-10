@@ -663,3 +663,31 @@ $b$;
   if position(v_anchor in v_def)=0 then raise exception 'Could not find deficiency authorization insertion point'; end if;
   execute replace(v_def,v_anchor,v_insert);
 end $$;
+
+-- Apparatus helper-participant selection and training history reads require
+-- an exact department membership link, never an email-only fallback.
+do $$
+declare v_def text; v_old text; v_new text;
+begin
+  v_old := $old$or lower(coalesce(requester.email, '')) = lower(coalesce(auth.email(), ''))$old$;
+  v_new := $new$and exists (
+          select 1 from public.auth_user_department_memberships audm
+          where audm.auth_user_id=auth.uid()
+            and audm.member_id=requester.id
+            and audm.department_id=requester.department_id
+        )$new$;
+  v_def:=pg_get_functiondef('public.can_insert_apparatus_check_session_member(uuid,uuid,uuid,uuid)'::regprocedure);
+  if position(v_old in v_def)=0 then raise exception 'Session helper email fallback not found'; end if;
+  execute replace(v_def,v_old,v_new);
+  v_def:=pg_get_functiondef('public.get_apparatus_check_member_options(uuid)'::regprocedure);
+  if position(v_old in v_def)=0 then raise exception 'Session member-options email fallback not found'; end if;
+  execute replace(v_def,v_old,v_new);
+
+  v_def:=pg_get_functiondef('public.get_member_training_outside_submissions(uuid,uuid)'::regprocedure);
+  v_old := $old$or lower(requester.email)=lower(coalesce(auth.email(),''))$old$;
+  v_new := $new$and exists (select 1 from public.auth_user_department_memberships audm
+   where audm.auth_user_id=auth.uid() and audm.member_id=requester.id
+     and audm.department_id=requester.department_id)$new$;
+  if position(v_old in v_def)=0 then raise exception 'Outside training read email fallback not found'; end if;
+  execute replace(v_def,v_old,v_new);
+end $$;
