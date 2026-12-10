@@ -70,8 +70,9 @@ export default async function PersonnelPage() {
 
   const { data, error } = await supabase
     .from("members")
-    .select("id, first_name, last_name, rank, active, status, department_role_id")
+    .select("id, first_name, last_name, rank, active, status, department_role_id, is_platform_owner")
     .eq("department_id", currentMember.departmentId)
+    .eq("is_platform_owner", false)
     .order("last_name", { ascending: true })
     .order("first_name", { ascending: true });
   const [{ data: departmentRolesData }, { data: certificationTypesData }, { data: qualificationTypesData }, { data: memberCertificationsData }, { data: memberQualificationsData }, { data: roleRequiredCertificationsData }, { data: roleRequiredQualificationsData }, { data: appPermissionsData, error: appPermissionsError }] = await Promise.all([
