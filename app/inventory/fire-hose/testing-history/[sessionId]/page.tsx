@@ -1,5 +1,6 @@
 import Link from "next/link";
 import PrintTestingRecordButton from "@/components/inventory/PrintTestingRecordButton";
+import TestingSessionAttachments from "@/components/inventory/TestingSessionAttachments";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getCurrentMember } from "@/lib/current-member";
 
@@ -7,6 +8,8 @@ type TestingSession = {
 	id: string;
 	test_date: string | null;
 	tester: string | null;
+	company_name: string | null;
+	notes: string | null;
 	created_at: string | null;
 };
 
@@ -131,7 +134,7 @@ export default async function FireHoseTestingHistorySessionPage({
 
 	const { data: sessionData, error: sessionError } = await supabase
 		.from("fire_hose_testing_sessions")
-		.select("id, test_date, tester, created_at")
+		.select("id, test_date, tester, company_name, notes, created_at")
 		.eq("id", sessionId)
 		.eq("department_id", departmentId)
 		.maybeSingle();
@@ -232,8 +235,9 @@ export default async function FireHoseTestingHistorySessionPage({
 						<p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-red-500">Fire Hose</p>
 						<h1 className="mt-2 text-[2.25rem] font-[700] leading-none tracking-[-0.06em] text-white">Testing Session</h1>
 						<p className="mt-3 max-w-2xl text-lg text-neutral-400">
-							{formatDate(session.test_date)} • {session.tester ?? "-"}
+							{formatDate(session.test_date)} • {session.tester ?? "-"}{session.company_name ? " • " + session.company_name : ""}
 						</p>
+						{session.notes ? <p className="mt-2 max-w-3xl text-sm text-neutral-300">{session.notes}</p> : null}
 					</div>
 
 					<div className="flex flex-wrap items-center gap-2">
@@ -259,7 +263,7 @@ export default async function FireHoseTestingHistorySessionPage({
 				</div>
 
 				<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
-					<div className="grid gap-3 md:grid-cols-4">
+					<div className="grid gap-3 md:grid-cols-5">
 						<div className="rounded-xl border border-white/10 bg-[#1b1b1b] px-4 py-3">
 							<p className="text-xs uppercase tracking-[0.16em] text-neutral-500">Testing Date</p>
 							<p className="mt-2 text-sm font-semibold text-white">{formatDate(session.test_date)}</p>
@@ -267,6 +271,10 @@ export default async function FireHoseTestingHistorySessionPage({
 						<div className="rounded-xl border border-white/10 bg-[#1b1b1b] px-4 py-3">
 							<p className="text-xs uppercase tracking-[0.16em] text-neutral-500">Tester</p>
 							<p className="mt-2 text-sm font-semibold text-white">{session.tester ?? "-"}</p>
+						</div>
+						<div className="rounded-xl border border-white/10 bg-[#1b1b1b] px-4 py-3">
+							<p className="text-xs uppercase tracking-[0.16em] text-neutral-500">Testing Company</p>
+							<p className="mt-2 text-sm font-semibold text-white">{session.company_name ?? "-"}</p>
 						</div>
 						<div className="rounded-xl border border-white/10 bg-[#1b1b1b] px-4 py-3">
 							<p className="text-xs uppercase tracking-[0.16em] text-neutral-500">Passed</p>
@@ -277,6 +285,7 @@ export default async function FireHoseTestingHistorySessionPage({
 							<p className="mt-2 text-sm font-semibold text-red-200">{failedCount}</p>
 						</div>
 					</div>
+					{session.notes ? <p className="mt-4 border-t border-white/10 pt-3 text-sm text-neutral-300"><span className="font-semibold text-neutral-200">Session Notes: </span>{session.notes}</p> : null}
 				</section>
 
 				<section className="rounded-2xl border border-neutral-800 bg-[#2E2E2E] p-6">
@@ -349,6 +358,8 @@ export default async function FireHoseTestingHistorySessionPage({
 						</table>
 					</div>
 				</section>
+
+				<TestingSessionAttachments kind="fire-hose" sessionId={session.id} />
 			</div>
 		
 	);

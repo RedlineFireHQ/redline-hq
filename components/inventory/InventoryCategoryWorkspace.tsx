@@ -135,6 +135,7 @@ export default function InventoryCategoryWorkspace({
 	const [isTestingModalOpen, setIsTestingModalOpen] = useState(false);
 	const [editRowKey, setEditRowKey] = useState<string | null>(null);
 	const [testerName, setTesterName] = useState("");
+	const [hoseTesterOptions, setHoseTesterOptions] = useState<Array<{id:string;label:string}>>([]);
 	const [resumeTestingValues, setResumeTestingValues] = useState<HoseTestingSessionValues | null>(
 		null,
 	);
@@ -232,6 +233,16 @@ export default function InventoryCategoryWorkspace({
 			isMounted = false;
 		};
 	}, []);
+
+	useEffect(() => {
+		if (!departmentId) { setHoseTesterOptions([]); return; }
+		let active = true;
+		void supabase.from("members").select("id, first_name, last_name").eq("department_id", departmentId).order("last_name").order("first_name").then(({data,error}) => {
+			if (error) { console.error("[fire-hose] unable to load department testers", error); return; }
+			if (active) setHoseTesterOptions((data ?? []).map((m:any)=>({id:m.id,label:`${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() || m.id})));
+		});
+		return () => { active = false; };
+	}, [departmentId]);
 
 	useEffect(() => {
 		if (!resumeTestingSummary || isTestingModalOpen) {
@@ -1016,13 +1027,17 @@ export default function InventoryCategoryWorkspace({
 					}
 				}
 
-				const testerLabel = values.tester.trim() || testerName || "Unknown Tester";
+				const selectedHoseTester = values.testerType === "member" ? hoseTesterOptions.find((m) => m.id === values.memberId) : null;
+				const testerLabel = values.mode === "quick" ? (values.tester.trim() || testerName || "Department Quick Test") : values.testerType === "member" ? (selectedHoseTester?.label ?? "") : values.tester.trim();
+				if (values.mode === "session" && (!testerLabel || (values.testerType === "external" && !values.company.trim()))) { setToastMessage(values.testerType === "member" ? "Select a department member." : "External tester name and testing company are required."); return false; }
 				const { data: sessionInsertData, error: sessionInsertError } = await supabase
 					.from("fire_hose_testing_sessions")
 					.insert({
 						department_id: departmentId,
 						test_date: values.testingDate,
 						tester: testerLabel,
+						company_name: values.testerType === "external" ? (values.company.trim() || null) : null,
+						notes: values.notes.trim() || null,
 					})
 					.select("id")
 					.single();
@@ -1031,6 +1046,7 @@ export default function InventoryCategoryWorkspace({
 					setToastMessage(sessionInsertError?.message || "Unable to save testing session history.");
 					return false;
 				}
+
 
 				const testingResultsPayload = targetRows
 					.filter((row): row is InventoryRow & { id: string } => Boolean(row.id))
@@ -1114,8 +1130,11 @@ export default function InventoryCategoryWorkspace({
 				router.refresh();
 				if (options?.closeModalOnSuccess ?? true) {
 					setIsTestingModalOpen(false);
+					setToastMessage(`Successfully tested ${targetRows.length} hoses. Opening the saved session so you can attach the test report.`);
+					router.push(`/inventory/fire-hose/testing-history/${sessionInsertData.id}`);
+				} else {
+					setToastMessage(`Successfully tested ${targetRows.length} hoses.`);
 				}
-				setToastMessage(`Successfully tested ${targetRows.length} hoses.`);
 				return true;
 			} catch (err) {
 				console.error("START HOSE TEST ERROR", err);
@@ -1787,6 +1806,7 @@ export default function InventoryCategoryWorkspace({
 
 			<HoseTestingSessionModal
 				isOpen={isTestingModalOpen}
+				testerOptions={hoseTesterOptions}
 				defaultTester={testerName}
 				departmentName={departmentName ?? "Department"}
 				resumeValues={resumeTestingValues}
