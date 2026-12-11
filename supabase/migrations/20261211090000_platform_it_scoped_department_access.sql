@@ -20,6 +20,7 @@ do $$ declare t record; begin
  where c.table_schema='public' and c.column_name='department_id' and pc.relkind='r' and pc.relrowsecurity=true
  loop execute format('drop policy if exists platform_admin_full_access on public.%I',t.table_name); end loop;
 end $$;
+drop policy if exists platform_admin_full_access on public.departments;
 drop policy if exists platform_admin_departments_read on public.departments;
 create policy platform_admin_departments_read on public.departments for select to authenticated using(public.is_platform_admin());
 
