@@ -115,7 +115,7 @@ export default function ITAdminPage() {
           </div>
         </section>
         {error ? <p role="alert" className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">{error}</p> : null}
-        <p className="mt-8 text-xs leading-5 text-zinc-500">Preview environment only. Department operational actions remain subject to department-specific authorization and actor attribution.</p>
+        <p className="mt-8 text-xs leading-5 text-zinc-500">IT access is limited to the department currently selected.</p>
       </div>
     </main>
   );
