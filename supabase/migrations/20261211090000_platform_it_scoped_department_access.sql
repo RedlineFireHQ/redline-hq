@@ -65,6 +65,13 @@ begin
      from public.members where auth_user_id=v_user.id and coalesce(is_platform_owner,false)=true
    )
    delete from public.members where id in (select id from ranked where rn>1);
+   delete from public.auth_user_department_memberships audm
+   where audm.auth_user_id=v_user.id
+     and not exists (
+       select 1 from public.members m
+       where m.id=audm.member_id and m.auth_user_id=v_user.id
+         and coalesce(m.is_platform_owner,false)=true
+     );
  end loop;
 end $$;
 

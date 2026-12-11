@@ -42,6 +42,9 @@ export async function POST(request: NextRequest) {
    });
    if(insertError)return NextResponse.json({ok:false,error:"Unable to create IT department context."},{status:500});
  }
+ const {error:staleLinksError}=await admin.from("auth_user_department_memberships")
+   .delete().eq("auth_user_id",user.id).neq("department_id",departmentId);
+ if(staleLinksError)return NextResponse.json({ok:false,error:"Unable to finalize department access."},{status:500});
  const cookieStore=await cookies();
  cookieStore.set("redline_active_department_id",departmentId,{
    httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",
