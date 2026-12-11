@@ -10,6 +10,7 @@ import { canManagePersonnel } from "@/lib/member-permissions";
 import { canViewEmsCeProgress } from "@/lib/ems/department-ems-progress-data";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { RED_OAK_FIRE_DEPARTMENT_ID } from "@/lib/red-oak-ems-competency";
+import { LEWIS_TOWNSHIP_FIRE_DEPARTMENT_ID } from "@/lib/lewis-township";
 import {
   buildCanonicalMemberCertificationRows,
   getRoleRequirementStatus,
@@ -252,6 +253,11 @@ export default async function PersonnelPage() {
         </div>
 
         <div className="flex items-center gap-3">
+          {currentMember.departmentId === LEWIS_TOWNSHIP_FIRE_DEPARTMENT_ID ? (
+            <Link href="/personnel/ltfr-leave-tracker" className="rounded-xl border border-white/15 bg-neutral-900 px-4 py-2 text-sm font-semibold text-neutral-200 hover:border-white/40">
+              LTFR Leave Tracker
+            </Link>
+          ) : null}
           <Link
             href="/personnel/scba-mask-fit"
             className="rounded-xl border border-white/15 bg-neutral-900 px-4 py-2 text-sm font-semibold text-neutral-200 hover:border-white/40"
