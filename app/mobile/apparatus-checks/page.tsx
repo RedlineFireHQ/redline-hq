@@ -19,6 +19,43 @@ export default async function MobileApparatusChecksPage() {
     (unit) => unit.department_id === currentMember.departmentId,
   );
 
+  const apparatusIds = apparatus.map((unit) => unit.id);
+  const latestInspectionByApparatus = new Map<string, string>();
+
+  if (apparatusIds.length > 0) {
+    const { data: inspections, error: inspectionsError } = await supabase
+      .from("apparatus_inspections")
+      .select("apparatus_id, created_at")
+      .eq("department_id", currentMember.departmentId)
+      .in("apparatus_id", apparatusIds)
+      .order("created_at", { ascending: false });
+
+    if (inspectionsError) {
+      console.error("[mobile-apparatus-checks] failed to load inspection dates", inspectionsError);
+    } else {
+      for (const inspection of inspections ?? []) {
+        if (
+          typeof inspection.apparatus_id === "string" &&
+          typeof inspection.created_at === "string" &&
+          !latestInspectionByApparatus.has(inspection.apparatus_id)
+        ) {
+          latestInspectionByApparatus.set(inspection.apparatus_id, inspection.created_at);
+        }
+      }
+    }
+  }
+
+  const formatInspectionDate = (value: string | undefined) => {
+    if (!value) return "Never inspected";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "Date unavailable";
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(date);
+  };
+
   return (
     <main className="min-h-screen bg-[#101010] px-4 pb-8 pt-5 text-white sm:px-6 lg:px-10">
       <div className="mx-auto max-w-5xl">
@@ -51,7 +88,10 @@ export default async function MobileApparatusChecksPage() {
                   <p className="text-2xl font-black tracking-tight text-white">{unit.name}</p>
                   <p className="mt-2 text-sm font-semibold uppercase tracking-[0.12em] text-white/55">{unit.type ?? "Apparatus"}</p>
                 </div>
-                <span className="mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-[#ef2b2d] px-4 text-sm font-black uppercase tracking-[0.08em] text-white">
+                <p className="mt-5 text-sm font-medium text-white/65">
+                  Last Inspection: <span className="font-semibold text-white">{formatInspectionDate(latestInspectionByApparatus.get(unit.id))}</span>
+                </p>
+                <span className="mt-3 inline-flex min-h-12 items-center justify-center rounded-xl bg-[#ef2b2d] px-4 text-sm font-black uppercase tracking-[0.08em] text-white">
                   Start Check
                 </span>
               </Link>
