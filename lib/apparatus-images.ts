@@ -35,11 +35,25 @@ const RED_OAK_IMAGES: Record<string, string> = {
   "station generator": "/apparatus/redoak/station-generator.jpg",
 };
 
+const LEWIS_TOWNSHIP_IMAGES: Record<string, string> = {
+  "1751": "/apparatus/lewistownship/1751.jpeg",
+  "1752": "/apparatus/lewistownship/1752.jpeg",
+  "1761": "/apparatus/lewistownship/1761.jpeg",
+  "1762": "/apparatus/lewistownship/1762.jpeg",
+  "1773": "/apparatus/lewistownship/1773.jpeg",
+  "1774": "/apparatus/lewistownship/1774.jpeg",
+  "1785": "/apparatus/lewistownship/1785.jpeg",
+  "1786": "/apparatus/lewistownship/1786.jpeg",
+  "1787": "/apparatus/lewistownship/1787.jpeg",
+  "1790": "/apparatus/lewistownship/1790.jpeg",
+};
+
 const DEPARTMENT_IMAGES = new Map<string, Record<string, string>>([
   ["339028ba-a3d9-4f16-9ee4-80be662fb9ee", ELLIOTT_IMAGES],
   ["4d811b72-1857-4cf4-93b5-9cbbd889153f", ELLIOTT_IMAGES],
   ["44a25960-7d46-45c4-94e9-115833072da8", CEDAR_BLUFF_IMAGES],
   ["82f50d14-216a-4dd1-80f4-58459dc97b97", RED_OAK_IMAGES],
+  ["e4c3929f-17a6-42c0-b9fd-e6bf193dce8f", LEWIS_TOWNSHIP_IMAGES],
 ]);
 
 type ApparatusImageSource = {

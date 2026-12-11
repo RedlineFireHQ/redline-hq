@@ -10,6 +10,20 @@ const RED_OAK = "82f50d14-216a-4dd1-80f4-58459dc97b97";
 const ELLIOTT = "4d811b72-1857-4cf4-93b5-9cbbd889153f";
 const ELLIOTT_FIRE = "339028ba-a3d9-4f16-9ee4-80be662fb9ee";
 const CEDAR_BLUFF = "44a25960-7d46-45c4-94e9-115833072da8";
+const LEWIS_TOWNSHIP = "e4c3929f-17a6-42c0-b9fd-e6bf193dce8f";
+
+const LEWIS_TOWNSHIP_FILES = [
+  ["1751", "1751.jpeg"],
+  ["1752", "1752.jpeg"],
+  ["1761", "1761.jpeg"],
+  ["1762", "1762.jpeg"],
+  ["1773", "1773.jpeg"],
+  ["1774", "1774.jpeg"],
+  ["1785", "1785.jpeg"],
+  ["1786", "1786.jpeg"],
+  ["1787", "1787.jpeg"],
+  ["1790", "1790.jpeg"],
+] as const;
 
 const RED_OAK_FILES = [
   ["114", "114.jpg"],
@@ -51,6 +65,23 @@ const CEDAR_BLUFF_FILES = [
 function resolve(name: string | null, departmentId: string | null | undefined) {
   return getApparatusImagePath({ name, department_id: departmentId ?? null }, departmentId);
 }
+
+for (const [name, filename] of LEWIS_TOWNSHIP_FILES) {
+  test(`Lewis Township ${name} resolves to its exact image file`, () => {
+    const url = resolve(name, LEWIS_TOWNSHIP);
+    assert.equal(url, `/apparatus/lewistownship/${filename}`);
+    const bytes = readFileSync(path.join(ROOT, "public", url));
+    assert.equal(bytes.subarray(0, 3).toString("hex"), "ffd8ff");
+    assert.equal(resolve(`  ${name}  `, LEWIS_TOWNSHIP), url);
+  });
+}
+
+test("the Lewis Township directory contains exactly the 10 approved images", () => {
+  assert.deepEqual(
+    readdirSync(path.join(ROOT, "public/apparatus/lewistownship")).sort(),
+    LEWIS_TOWNSHIP_FILES.map(([, filename]) => filename).sort(),
+  );
+});
 
 for (const [name, filename] of RED_OAK_FILES) {
   test(`Red Oak ${name} resolves to its exact existing image file`, () => {
@@ -98,12 +129,16 @@ test("overlapping names never select a different department's photos", () => {
   const departments = [
     { id: RED_OAK, names: RED_OAK_FILES },
     { id: ELLIOTT, names: ELLIOTT_FILES },
+    { id: ELLIOTT_FIRE, names: ELLIOTT_FILES },
     { id: CEDAR_BLUFF, names: CEDAR_BLUFF_FILES },
+    { id: LEWIS_TOWNSHIP, names: LEWIS_TOWNSHIP_FILES },
   ];
   for (const owner of departments) {
     for (const other of departments.filter((department) => department.id !== owner.id)) {
       for (const [name] of other.names) {
-        assert.equal(resolve(name, owner.id), null, `${owner.id} must not borrow ${other.id}'s ${name}`);
+        if (owner.names !== other.names) {
+          assert.equal(resolve(name, owner.id), null, `${owner.id} must not borrow ${other.id}'s ${name}`);
+        }
         assert.equal(
           getApparatusImagePath({ name, department_id: other.id }, owner.id),
           null,
@@ -112,7 +147,7 @@ test("overlapping names never select a different department's photos", () => {
       }
     }
   }
-  for (const departmentId of [RED_OAK, CEDAR_BLUFF]) {
+  for (const departmentId of [RED_OAK, CEDAR_BLUFF, LEWIS_TOWNSHIP]) {
     for (const name of ["430", "Pumper 432", "Truck 420", "421", "445"]) {
       assert.equal(resolve(name, departmentId), null, "Elliott number aliases must not escape Elliott");
     }
@@ -125,7 +160,7 @@ test("missing identity, unknown departments, and unmapped names use the no-image
       assert.equal(resolve(name, departmentId), null);
     }
   }
-  for (const departmentId of [RED_OAK, ELLIOTT, ELLIOTT_FIRE, CEDAR_BLUFF]) {
+  for (const departmentId of [RED_OAK, ELLIOTT, ELLIOTT_FIRE, CEDAR_BLUFF, LEWIS_TOWNSHIP]) {
     for (const name of [null, "", "  ", "Unmapped apparatus", "__proto__", "constructor", "toString"]) {
       assert.equal(resolve(name, departmentId), null);
     }
