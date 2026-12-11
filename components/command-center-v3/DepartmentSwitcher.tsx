@@ -16,6 +16,7 @@ export default function DepartmentSwitcher() {
   const router = useRouter();
   const { user, department, isLoading, refreshSession } = useAuth();
   const [options, setOptions] = useState<DepartmentOption[]>([]);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isSwitching, setIsSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,52 +31,38 @@ export default function DepartmentSwitcher() {
       return;
     }
 
-    // RLS scopes this to the user's own membership rows.
-    const { data, error: loadError } = await supabase
-      .from("members")
-      .select("department_id")
-      .eq("auth_user_id", authUserId)
-      .eq("active", true);
-
-    if (loadError) {
-      setOptions([]);
+    const { data: platformAdmin } = await supabase.rpc("is_platform_admin" as never);
+    if (platformAdmin === true) {
+      setIsPlatformAdmin(true);
+      const { data, error: loadError } = await supabase
+        .from("departments")
+        .select("id, name")
+        .order("name", { ascending: true });
+      if (loadError) {
+        setOptions([]);
+        return;
+      }
+      setOptions((data ?? []).map((row) => ({
+        id: typeof row?.id === "string" ? row.id : "",
+        name: typeof row?.name === "string" ? row.name : "",
+      })).filter((row) => row.id && row.name));
       return;
     }
 
-    const departmentIds = Array.from(
-      new Set(
-        (data ?? [])
-          .map((row) => (typeof row?.department_id === "string" ? row.department_id : ""))
-          .filter((id) => id.length > 0),
-      ),
-    );
-
-    if (departmentIds.length === 0) {
+    setIsPlatformAdmin(false);
+    const response = await fetch(isPlatformAdmin ? "/api/platform/active-department" : "/api/auth/set-active-department", { cache: "no-store" });
+    const result = await response.json().catch(() => null) as {
+      ok?: boolean;
+      departments?: DepartmentOption[];
+    } | null;
+    if (!response.ok || !result?.ok || !Array.isArray(result.departments)) {
       setOptions([]);
       return;
     }
-
-    const { data: departmentRows, error: departmentError } = await supabase
-      .from("departments")
-      .select("id, name")
-      .in("id", departmentIds)
-      .order("name", { ascending: true });
-
-    if (departmentError) {
-      setOptions([]);
-      return;
-    }
-
-    setOptions(
-      (departmentRows ?? [])
-        .map((row) => ({
-          id: typeof row?.id === "string" ? row.id : "",
-          name: typeof row?.name === "string" ? row.name : "",
-        }))
-        .filter((row) => row.id && row.name),
-    );
+    setOptions(result.departments.filter((row) =>
+      typeof row?.id === "string" && typeof row?.name === "string"
+    ));
   }, [authUserId]);
-
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
       void loadDepartments();
@@ -168,7 +155,7 @@ export default function DepartmentSwitcher() {
   }
 
   // Single-department (or loading) users don't need a switcher.
-  if (isLoading || options.length <= 1) {
+  if (isLoading || options.length === 0 || (options.length === 1 && Boolean(activeDepartmentId))) {
     return null;
   }
 
