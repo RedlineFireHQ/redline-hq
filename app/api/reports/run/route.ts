@@ -4,6 +4,8 @@ import { runReport } from "@/lib/reports/server-runner";
 import type { ReportRunRequest } from "@/lib/reports/types";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { RED_OAK_FIRE_DEPARTMENT_ID } from "@/lib/red-oak-ems-competency";
+import { LEWIS_TOWNSHIP_FIRE_DEPARTMENT_ID } from "@/lib/lewis-township";
+import { getReportSourceConfig } from "@/lib/reports/registry";
 
 function jsonResponse(payload: unknown, status = 200): Response {
 	return new Response(JSON.stringify(payload), {
@@ -72,20 +74,6 @@ export async function POST(request: Request) {
 			);
 		}
 
-		const hasReportsAccess = await hasDepartmentPermission(
-			supabase,
-			currentMember.departmentId,
-			currentMember.role,
-			"reports_management",
-		);
-
-		if (!hasReportsAccess) {
-			return jsonResponse(
-				{ ok: false, errorCode: "FORBIDDEN", error: "You do not have permission to run reports." },
-				403,
-			);
-		}
-
 		const payload = toRequestPayload(await request.json().catch(() => null));
 		if (!payload) {
 			return jsonResponse(
@@ -93,6 +81,33 @@ export async function POST(request: Request) {
 				400,
 			);
 		}
+
+		if (payload.category === "ltfr-leave-tracker") {
+			if (currentMember.departmentId !== LEWIS_TOWNSHIP_FIRE_DEPARTMENT_ID) {
+				return jsonResponse({ ok: false, errorCode: "FORBIDDEN", error: "This report is available only to Lewis Township Fire and Rescue." }, 403);
+			}
+			const canViewLeave = await canManagePersonnel(supabase, currentMember.departmentId, currentMember.role);
+			if (!canViewLeave) return jsonResponse({ ok: false, errorCode: "FORBIDDEN", error: "You do not have permission to view leave records." }, 403);
+			const memberId = payload.filters.member_id && payload.filters.member_id !== "all" ? payload.filters.member_id : null;
+			let query = supabase.from("ltfr_leave_records").select("id,member_id,leave_type,reason_notes,start_date,anticipated_return_date,actual_return_date,status,members(first_name,last_name)").eq("department_id", currentMember.departmentId);
+			if (memberId) query = query.eq("member_id", memberId);
+			if (payload.dateRange.from) query = query.gte("start_date", payload.dateRange.from);
+			if (payload.dateRange.to) query = query.lte("start_date", payload.dateRange.to);
+			const { data, error } = await query.order("start_date", { ascending: false }).order("created_at", { ascending: false });
+			if (error) return jsonResponse({ ok: false, errorCode: "QUERY_ERROR", error: "Unable to load the LTFR leave report." }, 500);
+			const rows = (data ?? []).map((row: any) => {
+				const member = Array.isArray(row.members) ? row.members[0] : row.members;
+				const end = row.actual_return_date || new Date().toISOString().slice(0, 10);
+				const days = Math.max(0, Math.floor((new Date(end + "T00:00:00Z").getTime() - new Date(row.start_date + "T00:00:00Z").getTime()) / 86400000));
+				return { member_name: [member?.first_name, member?.last_name].filter(Boolean).join(" ") || "Unknown Member", leave_type: row.leave_type || "", reason_notes: row.reason_notes || "", start_date: row.start_date, anticipated_return_date: row.anticipated_return_date, actual_return_date: row.actual_return_date, status: row.status || "", days_out: days };
+			});
+			const department = await supabase.from("departments").select("name").eq("id", currentMember.departmentId).maybeSingle();
+			const source = getReportSourceConfig("ltfr-leave-tracker");
+			return jsonResponse({ ok: true, comingSoon: false, source: { key: "ltfr-leave-tracker", name: "LTFR Leave Tracker", description: "Lewis Township Fire and Rescue leave records." }, departmentName: department.data?.name ?? "Lewis Township Fire and Rescue", generatedAt: new Date().toISOString(), period: { from: payload.dateRange.from, to: payload.dateRange.to, label: [payload.dateRange.from, payload.dateRange.to].filter(Boolean).join(" – ") || "All Dates", basisLabel: "Leave Start Date" }, filtersApplied: memberId ? [{ label: "Member", value: memberId }] : [], columns: source?.columns ?? [], rows, totalRows: rows.length, page: 1, pageSize: rows.length });
+		}
+
+		const hasReportsAccess = await hasDepartmentPermission(supabase, currentMember.departmentId, currentMember.role, "reports_management");
+		if (!hasReportsAccess) return jsonResponse({ ok: false, errorCode: "FORBIDDEN", error: "You do not have permission to run reports." }, 403);
 
 		if (payload.category === "physicals") {
 			const hasPersonnelAccess = await canManagePersonnel(
