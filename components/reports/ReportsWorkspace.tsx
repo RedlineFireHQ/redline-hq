@@ -868,7 +868,7 @@ export default function ReportsWorkspace({
 				}),
 			};
 		});
-	}, [isRedOakDepartment, canViewPhysicals, members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies, pediatricBags, drugBoxes]);
+	}, [isRedOakDepartment, isLewisTownshipDepartment, canViewPhysicals, members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies, pediatricBags, drugBoxes]);
 
 	const selectedSource = useMemo(
 		() => reportSources.find((source) => source.key === selectedCategory) ?? null,
