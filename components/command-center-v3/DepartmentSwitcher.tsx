@@ -15,6 +15,7 @@ export default function DepartmentSwitcher() {
   const router = useRouter();
   const { user, department, isLoading, refreshSession } = useAuth();
   const [options, setOptions] = useState<DepartmentOption[]>([]);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isSwitching, setIsSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +32,7 @@ export default function DepartmentSwitcher() {
 
     // Use the server endpoint: it validates canonical memberships and does
     // not depend on client-side access to member rows.
-    const response = await fetch("/api/auth/set-active-department", { cache: "no-store" });
+    const response = await fetch(isPlatformAdmin ? "/api/platform/active-department" : "/api/auth/set-active-department", { cache: "no-store" });
     const result = await response.json().catch(() => null) as {
       ok?: boolean;
       departments?: DepartmentOption[];

@@ -39,34 +39,37 @@ begin if new.is_platform_owner is distinct from old.is_platform_owner and auth.u
 drop trigger if exists trg_guard_platform_owner_flag on public.members;
 create trigger trg_guard_platform_owner_flag before update of is_platform_owner on public.members for each row execute function public.guard_platform_owner_flag();
 
-create or replace function public.provision_platform_admin_user() returns trigger language plpgsql security definer set search_path=public,auth,pg_temp as $$
-declare v_email text; begin
- v_email:=lower(btrim(coalesce(new.email,''))); if v_email<>'it@redlinefirehq.com' then return new; end if;
- update public.platform_admins set user_id=new.id,is_active=true,updated_at=now() where email=v_email and (user_id is null or user_id=new.id);
- if not found then return new; end if;
- insert into public.members(department_id,first_name,last_name,email,role,active,auth_user_id,is_platform_owner)
- select d.id,'Redline HQ','IT Admin',v_email,'Administrator',true,new.id,true from public.departments d
- where not exists(select 1 from public.members m where m.department_id=d.id and m.auth_user_id=new.id and m.is_platform_owner=true) on conflict do nothing;
- return new; end; $$;
+create or replace function public.provision_platform_admin_user()
+returns trigger language plpgsql security definer set search_path=public,auth,pg_temp as $$
+declare v_email text;
+begin
+ v_email:=lower(btrim(coalesce(new.email,'')));
+ if v_email<>'it@redlinefirehq.com' then return new; end if;
+ update public.platform_admins set user_id=new.id,is_active=true,updated_at=now()
+ where email=v_email and (user_id is null or user_id=new.id);
+ return new;
+end; $$;
 drop trigger if exists trg_provision_platform_admin_user on auth.users;
-create trigger trg_provision_platform_admin_user after insert or update of email on auth.users for each row execute function public.provision_platform_admin_user();
+create trigger trg_provision_platform_admin_user after insert or update of email on auth.users
+for each row execute function public.provision_platform_admin_user();
 
-create or replace function public.provision_platform_admin_department() returns trigger language plpgsql security definer set search_path=public,auth,pg_temp as $$
-declare v_admin record; begin
- for v_admin in select pa.user_id,pa.email from public.platform_admins pa where pa.is_active=true and pa.user_id is not null loop
- insert into public.members(department_id,first_name,last_name,email,role,active,auth_user_id,is_platform_owner) values(new.id,'Redline HQ','IT Admin',v_admin.email,'Administrator',true,v_admin.user_id,true) on conflict do nothing;
- end loop; return new; end; $$;
+-- Collapse prior all-department IT memberships to one department context.
+do $$
+declare v_user record;
+begin
+ for v_user in select id from auth.users where lower(email)='it@redlinefirehq.com' loop
+   update public.platform_admins set user_id=v_user.id,is_active=true,updated_at=now()
+     where email='it@redlinefirehq.com' and (user_id is null or user_id=v_user.id);
+   with ranked as (
+     select id,row_number() over(order by created_at nulls last,id) as rn
+     from public.members where auth_user_id=v_user.id and coalesce(is_platform_owner,false)=true
+   )
+   delete from public.members where id in (select id from ranked where rn>1);
+ end loop;
+end $$;
+
+-- A new department gets no IT membership until IT explicitly opens it.
 drop trigger if exists trg_provision_platform_admin_department on public.departments;
-create trigger trg_provision_platform_admin_department after insert on public.departments for each row execute function public.provision_platform_admin_department();
-
-do $$ declare v_user record; begin
- for v_user in select id,email from auth.users where lower(email)='it@redlinefirehq.com' loop
- update public.platform_admins set user_id=v_user.id,is_active=true,updated_at=now() where email='it@redlinefirehq.com' and (user_id is null or user_id=v_user.id);
- insert into public.members(department_id,first_name,last_name,email,role,active,auth_user_id,is_platform_owner)
- select d.id,'Redline HQ','IT Admin','it@redlinefirehq.com','Administrator',true,v_user.id,true from public.departments d
- where not exists(select 1 from public.members m where m.department_id=d.id and m.auth_user_id=v_user.id and m.is_platform_owner=true) on conflict do nothing;
- end loop; end $$;
-
 create or replace function public.create_platform_department(p_name text,p_city text default null,p_state text default null)
 returns table(department_id uuid,department_name text,registration_code text) language plpgsql security definer set search_path=public,extensions,pg_temp as $$
 declare v_id uuid; v_name text:=nullif(btrim(coalesce(p_name,'')),''); v_code text; begin
