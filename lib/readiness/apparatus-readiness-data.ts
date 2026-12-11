@@ -574,7 +574,9 @@ export async function calculateApparatusReadinessForApparatusId(apparatusId: str
   let scheduledCheckIntervalDays: number | null = null;
   let scheduledCheckScoreProfile: "daily" | "monthly" | null = null;
 
-  if (apparatus.include_in_department_readiness !== false && apparatus.bay_schedule_id) {
+  // The bay schedule controls this unit's individual check status even when
+  // the unit is excluded from the department-wide readiness score.
+  if (apparatus.bay_schedule_id) {
     const { data: bayScheduleData } = await supabase
       .from("department_bay_schedules")
       .select("check_weekday, is_active, created_at")
