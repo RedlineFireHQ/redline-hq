@@ -70,7 +70,7 @@ export async function middleware(request: NextRequest) {
 
 	if (user && isLoginRoute) {
 		const url = request.nextUrl.clone();
-		url.pathname = mustChangePassword ? "/change-password" : "/";
+		url.pathname = mustChangePassword ? "/change-password" : user.email?.trim().toLowerCase() === "it@redlinefirehq.com" ? "/it-admin" : "/";
 		url.search = mustChangePassword ? "?first=1" : "";
 		return NextResponse.redirect(url);
 	}
