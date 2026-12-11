@@ -22,6 +22,7 @@ import type {
 type ReportsWorkspaceProps = {
 	isAuthenticated: boolean;
 	isRedOakDepartment: boolean;
+	isLewisTownshipDepartment: boolean;
 	canViewPhysicals: boolean;
 	departmentName: string | null;
 	initialError?: string | null;
@@ -498,6 +499,7 @@ function ReportResultsTable({
 export default function ReportsWorkspace({
 	isAuthenticated,
 	isRedOakDepartment,
+	isLewisTownshipDepartment,
 	canViewPhysicals,
 	departmentName,
 	initialError = null,
@@ -638,9 +640,9 @@ export default function ReportsWorkspace({
 			...drugBoxes.map((item) => ({ value: item.name, label: item.name })),
 		];
 
-		const visibleSources = REPORT_SOURCES.filter((source) => (source.key !== "red-oak-ems-competency" || isRedOakDepartment) && (source.key !== "physicals" || canViewPhysicals));
+		const visibleSources = REPORT_SOURCES.filter((source) => (source.key !== "red-oak-ems-competency" || isRedOakDepartment) && (source.key !== "physicals" || canViewPhysicals) && (source.key !== "ltfr-leave-tracker" || isLewisTownshipDepartment));
 		return visibleSources.map((source) => {
-			if (source.key !== "red-oak-ems-competency" && source.key !== "scba-mask-fit" && source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory" && source.key !== "meetings" && source.key !== "physicals") {
+			if (source.key !== "red-oak-ems-competency" && source.key !== "scba-mask-fit" && source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory" && source.key !== "meetings" && source.key !== "physicals" && source.key !== "ltfr-leave-tracker") {
 				return source;
 			}
 
