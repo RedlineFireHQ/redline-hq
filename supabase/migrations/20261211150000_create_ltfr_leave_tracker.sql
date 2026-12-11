@@ -1,0 +1,9 @@
+begin;
+create table public.ltfr_leave_records (id uuid primary key default gen_random_uuid(), department_id uuid not null references public.departments(id) on delete cascade, member_id uuid not null, leave_type text not null default '', reason_notes text not null default '', start_date date not null, anticipated_return_date date, actual_return_date date, status text not null default '', created_by uuid not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now(), constraint ltfr_leave_member_department_fk foreign key (member_id, department_id) references public.members(id, department_id), constraint ltfr_leave_created_by_department_fk foreign key (created_by, department_id) references public.members(id, department_id), constraint ltfr_leave_return_dates_check check (anticipated_return_date is null or anticipated_return_date >= start_date), constraint ltfr_leave_actual_return_check check (actual_return_date is null or actual_return_date >= start_date));
+create index ltfr_leave_records_department_start_idx on public.ltfr_leave_records(department_id, start_date desc);
+create index ltfr_leave_records_member_start_idx on public.ltfr_leave_records(department_id, member_id, start_date desc);
+alter table public.ltfr_leave_records enable row level security;
+revoke all on public.ltfr_leave_records from public, anon, authenticated;
+grant select, insert, update, delete on public.ltfr_leave_records to authenticated;
+create policy ltfr_leave_records_manager_access on public.ltfr_leave_records for all to authenticated using (public.can_manage_personnel(department_id)) with check (public.can_manage_personnel(department_id));
+commit;
