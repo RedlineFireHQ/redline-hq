@@ -12,6 +12,7 @@ type ApparatusRow = {
   name: string;
   type: string | null;
   include_in_department_readiness: boolean | null;
+  checklist_required_override?: boolean | null;
   bay_schedule_id?: string | null;
   lifecycle_status?: string | null;
   status: string | null;
@@ -519,7 +520,7 @@ export async function calculateApparatusReadinessForApparatusId(apparatusId: str
 
   const { data: apparatusRowData } = await supabase
     .from("apparatus")
-    .select("id, department_id, name, type, include_in_department_readiness, bay_schedule_id, lifecycle_status, status, last_inspection_at, mileage, engine_hours")
+    .select("id, department_id, name, type, include_in_department_readiness, checklist_required_override, bay_schedule_id, lifecycle_status, status, last_inspection_at, mileage, engine_hours")
     .eq("id", apparatusId)
     .maybeSingle();
 
@@ -576,7 +577,10 @@ export async function calculateApparatusReadinessForApparatusId(apparatusId: str
 
   // The bay schedule controls this unit's individual check status even when
   // the unit is excluded from the department-wide readiness score.
-  if (apparatus.bay_schedule_id) {
+  if (apparatus.checklist_required_override === false) {
+    // An explicit per-apparatus opt-out overrides bay schedules and defaults.
+    // This unit has no apparatus check cadence and must never show Checks Due.
+  } else if (apparatus.bay_schedule_id) {
     const { data: bayScheduleData } = await supabase
       .from("department_bay_schedules")
       .select("check_weekday, is_active, created_at")
@@ -801,12 +805,13 @@ export async function calculateApparatusReadinessForApparatusId(apparatusId: str
     now: evaluationNow,
     explicitOutOfService: (apparatus.status ?? "").trim().toLowerCase() === "out_of_service",
     apparatusCheck: {
+      // Explicitly exempt apparatus receive a neutral check bucket and do not inherit bay schedules.
       // Never substitute "now" for a missing inspection. Individual apparatus
       // status must reflect the actual latest completed check, even when excluded
       // from the department-wide readiness score.
-      lastCompletedAt: latestInspectionAt,
-      intervalDays: scheduledCheckDueAt ? scheduledCheckIntervalDays : null,
-      scoreProfile: scheduledCheckDueAt ? scheduledCheckScoreProfile : null,
+      lastCompletedAt: apparatus.checklist_required_override === false ? null : latestInspectionAt,
+      intervalDays: apparatus.checklist_required_override === false ? 1 : scheduledCheckDueAt ? scheduledCheckIntervalDays : null,
+      scoreProfile: apparatus.checklist_required_override === false ? "daily" : scheduledCheckDueAt ? scheduledCheckScoreProfile : null,
       scheduledDueAt: scheduledCheckDueAt,
       scheduledTimeZone: scheduledCheckDueAt ? BAY_SCHEDULE_TIME_ZONE : undefined,
     },
