@@ -1,6 +1,4 @@
--- Trigger-only functions should not be directly callable through the Supabase Data API.
--- PostgreSQL checks trigger-function privileges when a trigger is created; existing triggers
--- continue to execute after client EXECUTE privileges are revoked.
+-- Trigger-only functions are invoked by their PostgreSQL triggers, not directly by application clients.
 begin;
 revoke execute on function public.append_rofd_generator_log_to_inspection_history() from public, anon, authenticated;
 revoke execute on function public.capture_rofd_generator_log_result() from public, anon, authenticated;
