@@ -172,6 +172,25 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 		],
 	},
 	{
+		key: "ltfr-leave-tracker",
+		name: "LTFR Leave Tracker",
+		description: "Lewis Township Fire and Rescue leave records by member and date range.",
+		availability: "available",
+		filters: [
+			{ key: "member_id", label: "Member", type: "select", options: [{ value: "all", label: "All Personnel" }] },
+		],
+		columns: [
+			{ key: "member_name", label: "Member" },
+			{ key: "leave_type", label: "Leave Type" },
+			{ key: "reason_notes", label: "Reason / Notes" },
+			{ key: "start_date", label: "Start Date" },
+			{ key: "anticipated_return_date", label: "Anticipated Return" },
+			{ key: "actual_return_date", label: "Actual Return" },
+			{ key: "status", label: "Status" },
+			{ key: "days_out", label: "Days Out" },
+		],
+	},
+	{
 		key: "scba-mask-fit",
 		name: "SCBA Mask Fit Test Report",
 		description: "Latest annual fit tests or historical results by firefighter.",

@@ -4,6 +4,7 @@ import { getCurrentMember } from "@/lib/current-member";
 import { canManagePersonnel, hasDepartmentPermission } from "@/lib/member-permissions";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { RED_OAK_FIRE_DEPARTMENT_ID } from "@/lib/red-oak-ems-competency";
+import { LEWIS_TOWNSHIP_FIRE_DEPARTMENT_ID } from "@/lib/lewis-township";
 
 type ReportMemberOption = {
   id: string;
@@ -347,6 +348,7 @@ export default async function ReportsPage() {
     <ReportsWorkspace
       isAuthenticated={Boolean(currentMember?.departmentId)}
       isRedOakDepartment={currentMember.departmentId === RED_OAK_FIRE_DEPARTMENT_ID}
+      isLewisTownshipDepartment={currentMember.departmentId === LEWIS_TOWNSHIP_FIRE_DEPARTMENT_ID}
       canViewPhysicals={canViewPhysicals}
       departmentName={departmentName}
       members={members}

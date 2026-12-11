@@ -1,6 +1,7 @@
 export type ReportCategoryKey =
 	| "red-oak-ems-competency"
 	| "scba-mask-fit"
+	| "ltfr-leave-tracker"
 	| "training"
 	| "iso-ppc"
 	| "meetings"
