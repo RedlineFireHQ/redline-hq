@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { supabase } from "@/lib/supabase";
 import { isConfirmedActiveDepartment } from "@/lib/auth/department-switch-confirmation";
 
 type DepartmentOption = {
@@ -30,8 +31,25 @@ export default function DepartmentSwitcher() {
       return;
     }
 
-    // Use the server endpoint: it validates canonical memberships and does
-    // not depend on client-side access to member rows.
+    const { data: platformAdmin } = await supabase.rpc("is_platform_admin" as never);
+    if (platformAdmin === true) {
+      setIsPlatformAdmin(true);
+      const { data, error: loadError } = await supabase
+        .from("departments")
+        .select("id, name")
+        .order("name", { ascending: true });
+      if (loadError) {
+        setOptions([]);
+        return;
+      }
+      setOptions((data ?? []).map((row) => ({
+        id: typeof row?.id === "string" ? row.id : "",
+        name: typeof row?.name === "string" ? row.name : "",
+      })).filter((row) => row.id && row.name));
+      return;
+    }
+
+    setIsPlatformAdmin(false);
     const response = await fetch(isPlatformAdmin ? "/api/platform/active-department" : "/api/auth/set-active-department", { cache: "no-store" });
     const result = await response.json().catch(() => null) as {
       ok?: boolean;
@@ -45,7 +63,6 @@ export default function DepartmentSwitcher() {
       typeof row?.id === "string" && typeof row?.name === "string"
     ));
   }, [authUserId]);
-
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
       void loadDepartments();

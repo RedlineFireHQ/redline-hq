@@ -37,8 +37,14 @@ export default function ITAdminPage() {
   }, [user]);
 
   useEffect(() => {
-    if (!isLoading && !session) router.replace("/login");
-    else if (!isLoading && user) void load();
+    if (!isLoading && !session) {
+      router.replace("/login");
+      return;
+    }
+    if (!isLoading && user) {
+      const timeoutId = window.setTimeout(() => { void load(); }, 0);
+      return () => window.clearTimeout(timeoutId);
+    }
   }, [isLoading, session, user, load, router]);
 
   async function createDepartment(event: FormEvent<HTMLFormElement>) {
@@ -81,7 +87,8 @@ export default function ITAdminPage() {
       setError(result?.error || "Unable to open department.");
       return;
     }
-    window.location.assign("/");
+    router.push("/");
+    router.refresh();
   }
 
   if (isLoading || checking) return <main className="min-h-screen bg-[#07090c] p-8 text-white">Loading IT administration...</main>;
