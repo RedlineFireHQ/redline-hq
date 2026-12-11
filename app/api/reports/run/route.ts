@@ -95,7 +95,7 @@ export async function POST(request: Request) {
 			if (payload.dateRange.to) query = query.lte("start_date", payload.dateRange.to);
 			const { data, error } = await query.order("start_date", { ascending: false }).order("created_at", { ascending: false });
 			if (error) return jsonResponse({ ok: false, errorCode: "QUERY_ERROR", error: "Unable to load the LTFR leave report." }, 500);
-			const rows = (data ?? []).map((row: any) => {
+			const rows = (data ?? []).map((row) => {
 				const member = Array.isArray(row.members) ? row.members[0] : row.members;
 				const end = row.actual_return_date || new Date().toISOString().slice(0, 10);
 				const days = Math.max(0, Math.floor((new Date(end + "T00:00:00Z").getTime() - new Date(row.start_date + "T00:00:00Z").getTime()) / 86400000));
