@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   if(from) q=q.gte("log_date",from); if(to) q=q.lte("log_date",to);
   const [logs,people,previous]=await Promise.all([q,c.supabase.from("members").select("id,first_name,last_name").eq("department_id",DEPT).eq("active",true),c.supabase.from("drug_box_inventory_control_logs").select("*").eq("department_id",DEPT).eq("unit_number",UNITS.includes(currentUnit)?currentUnit:"114").order("created_at",{ascending:false}).limit(1).maybeSingle()]);
   if(logs.error||people.error) return Response.json({ok:false,error:logs.error?.message||people.error?.message},{status:400});
-  return Response.json({ok:true,entries:logs.data||[],members:people.data||[],currentMemberId:c.member.id,previousEntry:previous.data||null});
+  return Response.json({ok:true,entries:logs.data||[],members:people.data||[],currentMemberId:c.member.id,isAdmin:c.member.role==="administrator",previousEntry:previous.data||null});
 }
 export async function POST(request: Request) {
   const c=await ctx(); if("response" in c) return c.response;
@@ -39,4 +39,35 @@ export async function POST(request: Request) {
   }).select("*").single();
   if(error||!data) return Response.json({ok:false,error:error?.message||"Unable to save."},{status:400});
   return Response.json({ok:true,entry:data});
+}
+export async function PATCH(request: Request) {
+  const c=await ctx(); if("response" in c) return c.response;
+  if(c.member.role!=="administrator") return Response.json({ok:false,error:"Administrator access required."},{status:403});
+  const b=await request.json().catch(()=>null) as Record<string,unknown>|null;
+  if(!b) return Response.json({ok:false,error:"Invalid request."},{status:400});
+  const id=String(b.id||""),unit=String(b.unitNumber||""),box=String(b.boxNumber||"").trim(),date=String(b.logDate||"");
+  const memberId=String(b.memberId||""),witnessId=String(b.witnessMemberId||"");
+  if(!id||!UNITS.includes(unit)||!box||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!memberId||!witnessId||memberId===witnessId)
+    return Response.json({ok:false,error:"Enter valid log details and two different members."},{status:400});
+  const {data:people,error:pe}=await c.supabase.from("members").select("id,first_name,last_name").eq("department_id",DEPT).eq("active",true).in("id",[memberId,witnessId]);
+  if(pe||!people||people.length!==2) return Response.json({ok:false,error:"Both people must be active Red Oak personnel."},{status:400});
+  const m=people.find(x=>x.id===memberId)!,w=people.find(x=>x.id===witnessId)!;
+  const {data,error}=await c.supabase.from("drug_box_inventory_control_logs").update({
+    unit_number:unit,log_date:date,box_number:box,patient_name:String(b.patientName||"").trim()||null,
+    cs_number:String(b.csNumber||"").trim()||null,io_number:String(b.ioNumber||"").trim()||null,
+    member_id:memberId,member_initials:initials(m.first_name,m.last_name),witness_member_id:witnessId,
+    witness_initials:initials(w.first_name,w.last_name)
+  }).eq("id",id).eq("department_id",DEPT).select("id").maybeSingle();
+  if(error||!data) return Response.json({ok:false,error:error?.message||"Entry not found."},{status:400});
+  return Response.json({ok:true});
+}
+export async function DELETE(request: Request) {
+  const c=await ctx(); if("response" in c) return c.response;
+  if(c.member.role!=="administrator") return Response.json({ok:false,error:"Administrator access required."},{status:403});
+  const b=await request.json().catch(()=>null) as Record<string,unknown>|null;
+  const id=String(b?.id||"");
+  if(!id) return Response.json({ok:false,error:"Entry ID is required."},{status:400});
+  const {data,error}=await c.supabase.from("drug_box_inventory_control_logs").delete().eq("id",id).eq("department_id",DEPT).select("id").maybeSingle();
+  if(error||!data) return Response.json({ok:false,error:error?.message||"Entry not found."},{status:400});
+  return Response.json({ok:true});
 }
