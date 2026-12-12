@@ -199,9 +199,13 @@ test("worker bounds batch size and processing time", async () => {
 
 test("cron schedule and middleware bypass are limited to the protected worker path", () => {
   const config = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
-  assert.deepEqual(config.crons, [{ path: "/api/cron/notification-emails", schedule: "*/5 * * * *" }]);
+  assert.deepEqual(config.crons, [
+    { path: "/api/cron/notification-emails", schedule: "*/5 * * * *" },
+    { path: "/api/cron/storage-backup", schedule: "0 9 * * *" },
+  ]);
   const middleware = readFileSync(new URL("../../middleware.ts", import.meta.url), "utf8");
   assert.ok(middleware.includes('request.nextUrl.pathname === "/api/cron/notification-emails"'));
+  assert.ok(middleware.includes('request.nextUrl.pathname === "/api/cron/storage-backup"'));
 });
 
 let GET: typeof import("@/app/api/cron/notification-emails/route").GET;
