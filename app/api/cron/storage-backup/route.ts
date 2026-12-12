@@ -131,7 +131,7 @@ export async function GET(request: Request) {
     return Response.json({ error: "B2_S3_ENDPOINT must be an HTTPS endpoint URL." }, { status: 500 });
   }
 
-  const regionMatch = endpoint.hostname.match(/^s3\\.([a-z0-9-]+)\\.backblazeb2\\.com$/);
+  const regionMatch = endpoint.hostname.match(/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/);
   if (!regionMatch) {
     return Response.json({ error: "Unrecognized Backblaze S3 endpoint." }, { status: 500 });
   }
