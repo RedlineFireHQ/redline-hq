@@ -24,7 +24,7 @@ function encodeObjectPath(value: string) {
 }
 
 function utcStamp(date: Date) {
-  return date.toISOString().replace(/[:-]|\\.\\d{3}/g, "");
+  return date.toISOString().replace(/[:-]|\.\d{3}/g, "");
 }
 
 async function putB2Object(args: {
@@ -43,14 +43,14 @@ async function putB2Object(args: {
   const canonicalUri = `/${awsEncode(args.bucket)}/${encodeObjectPath(args.objectKey)}`;
   const payloadHash = sha256(args.body);
   const canonicalHeaders =
-    `content-type:${args.contentType}\\n` +
-    `host:${host}\\n` +
-    `x-amz-content-sha256:${payloadHash}\\n` +
-    `x-amz-date:${amzDate}\\n`;
+    `content-type:${args.contentType}\n` +
+    `host:${host}\n` +
+    `x-amz-content-sha256:${payloadHash}\n` +
+    `x-amz-date:${amzDate}\n`;
   const signedHeaders = "content-type;host;x-amz-content-sha256;x-amz-date";
-  const canonicalRequest = ["PUT", canonicalUri, "", canonicalHeaders, signedHeaders, payloadHash].join("\\n");
+  const canonicalRequest = ["PUT", canonicalUri, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
   const scope = `${dateStamp}/${args.region}/s3/aws4_request`;
-  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
   const dateKey = hmac(`AWS4${args.applicationKey}`, dateStamp);
   const regionKey = hmac(dateKey, args.region);
   const serviceKey = hmac(regionKey, "s3");
