@@ -55,7 +55,7 @@ useEffect(()=>{void load();},[load]);
    </table>
    {entries.length===0 ? <p>No entries in the selected date range.</p> : null}
  </section>
- <style jsx global>{String.raw\`@media print {
+ <style jsx global>{`@media print {
    @page { size: landscape; margin: 0.45in; }
    body:has(.drug-box-print-document) { background:#fff!important; color:#111!important; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
    body:has(.drug-box-print-document) * { visibility:hidden!important; }
@@ -76,6 +76,6 @@ useEffect(()=>{void load();},[load]);
    body:has(.drug-box-print-document) .drug-box-print-document th { padding:5pt 4pt!important; border:1px solid #777!important; background:#eee!important; color:#111!important; text-align:left!important; vertical-align:top!important; font-size:8pt!important; white-space:normal!important; }
    body:has(.drug-box-print-document) .drug-box-print-document td { padding:4pt!important; border:1px solid #aaa!important; color:#222!important; text-align:left!important; vertical-align:top!important; font-size:8pt!important; line-height:1.25!important; white-space:normal!important; overflow-wrap:anywhere!important; }
    body:has(.drug-box-print-document) .drug-box-print-document tr { break-inside:avoid!important; page-break-inside:avoid!important; }
- }\`}</style>
+ }`}</style>
  </main>;
 }
