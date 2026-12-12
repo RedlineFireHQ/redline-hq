@@ -47,7 +47,7 @@ export async function PATCH(request: Request) {
   if(!b) return Response.json({ok:false,error:"Invalid request."},{status:400});
   const id=String(b.id||""),unit=String(b.unitNumber||""),box=String(b.boxNumber||"").trim(),date=String(b.logDate||"");
   const memberId=String(b.memberId||""),witnessId=String(b.witnessMemberId||"");
-  if(!id||!UNITS.includes(unit)||!box||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!memberId||!witnessId||memberId===witnessId)
+  if(!id||!UNITS.includes(unit)||!box||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!memberId||!witnessId||memberId===witnessId)
     return Response.json({ok:false,error:"Enter valid log details and two different members."},{status:400});
   const {data:people,error:pe}=await c.supabase.from("members").select("id,first_name,last_name").eq("department_id",DEPT).eq("active",true).in("id",[memberId,witnessId]);
   if(pe||!people||people.length!==2) return Response.json({ok:false,error:"Both people must be active Red Oak personnel."},{status:400});
