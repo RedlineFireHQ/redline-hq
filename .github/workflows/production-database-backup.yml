@@ -51,7 +51,7 @@ jobs:
           tar -czf redline-production-database-backup.tar.gz -C backup .
           sha256sum redline-production-database-backup.tar.gz > redline-production-database-backup.tar.gz.sha256
 
-      - name: Upload encrypted backup to Backblaze B2
+      - name: Upload backup to Backblaze B2 (bucket encryption enabled)
         env:
           B2_KEY_ID: ${{ secrets.B2_APPLICATION_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
