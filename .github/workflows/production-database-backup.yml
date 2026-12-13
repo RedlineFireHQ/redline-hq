@@ -1,9 +1,6 @@
 name: Daily Production Database Backup
 
 on:
-  push:
-    branches:
-      - feature/daily-storage-backups
   schedule:
     - cron: "15 9 * * *"
   workflow_dispatch:
