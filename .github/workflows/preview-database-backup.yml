@@ -55,8 +55,8 @@ jobs:
         env:
           B2_KEY_ID: ${{ secrets.PREVIEW_B2_APPLICATION_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.PREVIEW_B2_APPLICATION_KEY }}
-          B2_BUCKET: ${{ secrets.PREVIEW_B2_BUCKET_NAME }}
-          B2_ENDPOINT: ${{ secrets.PREVIEW_B2_S3_ENDPOINT }}
+          B2_BUCKET: redline-preview-backups
+          B2_ENDPOINT: https://s3.eu-central-003.backblazeb2.com
         run: |
           set -euo pipefail
           for name in B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET B2_ENDPOINT; do
@@ -86,8 +86,8 @@ jobs:
         env:
           B2_KEY_ID: ${{ secrets.PREVIEW_B2_APPLICATION_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.PREVIEW_B2_APPLICATION_KEY }}
-          B2_BUCKET: ${{ secrets.PREVIEW_B2_BUCKET_NAME }}
-          B2_ENDPOINT: ${{ secrets.PREVIEW_B2_S3_ENDPOINT }}
+          B2_BUCKET: redline-preview-backups
+          B2_ENDPOINT: https://s3.eu-central-003.backblazeb2.com
         run: |
           set -euo pipefail
           REGION="$(printf '%s' "$B2_ENDPOINT" | sed -E 's#^https://s3\.([a-z0-9-]+)\.backblazeb2\.com/?$#\1#')"
