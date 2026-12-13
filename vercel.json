@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/notification-emails",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/storage-backup",
+      "schedule": "0 9 * * *"
     }
   ]
 }
