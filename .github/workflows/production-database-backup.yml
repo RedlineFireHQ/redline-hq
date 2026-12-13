@@ -96,4 +96,9 @@ jobs:
           export AWS_DEFAULT_REGION="$REGION"
           export AWS_EC2_METADATA_DISABLED=true
           DATE="$(date -u +%F)"
-          aws s3api head-object --bucket "$B2_BUCKET" --key "redline-hq/production/database/$DATE/redline-production-database-backup.tar.gz" --endpoint-url "$B2_ENDPOINT"
+          PREFIX="redline-hq/production/database/$DATE"
+          aws s3 cp "s3://$B2_BUCKET/$PREFIX/redline-production-database-backup.tar.gz" ./verified-backup.tar.gz --endpoint-url "$B2_ENDPOINT"
+          aws s3 cp "s3://$B2_BUCKET/$PREFIX/redline-production-database-backup.tar.gz.sha256" ./verified-backup.tar.gz.sha256 --endpoint-url "$B2_ENDPOINT"
+          sed 's#redline-production-database-backup.tar.gz#verified-backup.tar.gz#' verified-backup.tar.gz.sha256 | sha256sum --check -
+          tar -tzf verified-backup.tar.gz >/dev/null
+          echo "Downloaded archive checksum and gzip/tar integrity verified."
