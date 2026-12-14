@@ -905,7 +905,7 @@ export default function MaintenanceFormModal({
             </div>
 
             <label className="block md:col-span-2">
-              <span className="mb-2 block text-sm font-semibold text-zinc-200">Linked Deficiency ID or Number</span>
+              <span className="mb-2 block text-sm font-semibold text-zinc-200">Linked Deficiency Number (optional)</span>
               <input
                 type="text"
                 value={formState.deficiencyId}
@@ -915,9 +915,10 @@ export default function MaintenanceFormModal({
                     deficiencyId: event.target.value,
                   }))
                 }
-                placeholder="Optional"
+                placeholder="Enter a deficiency number only; leave blank if none"
                 className="w-full rounded-xl border border-white/10 bg-[#151515] px-4 py-3 text-sm text-white outline-none transition focus:border-red-500/50"
               />
+              <span className="mt-1 block text-xs text-zinc-500">Do not enter the apparatus/unit number here.</span>
             </label>
 
             <label className="block md:col-span-2">
