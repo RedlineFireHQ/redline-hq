@@ -80,11 +80,10 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (!apparatus) return jsonResponse({ ok: false, error: "Apparatus is invalid for this department." }, 400);
 
-    // The form historically called this field "Linked Deficiency ID", but users
-    // naturally enter the human-facing deficiency number (for example, 915).
-    // Resolve either a UUID or a department-scoped deficiency number. If no
-    // matching deficiency exists, keep the maintenance record saveable and
-    // preserve the entered reference in Notes rather than rejecting the repair.
+    // Resolve an optional linked deficiency by UUID or department-scoped number.
+    // An entered value matching the selected apparatus name/radio/job number is
+    // treated as an apparatus reference, not a deficiency link. A missing
+    // deficiency match must never block saving the maintenance record.
     if (payload.deficiency_id) {
       const enteredReference = payload.deficiency_id.trim();
       // Members sometimes enter the apparatus/unit number in this optional
