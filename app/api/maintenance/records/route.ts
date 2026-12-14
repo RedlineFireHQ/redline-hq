@@ -74,7 +74,7 @@ export async function POST(request: Request) {
 
     const { data: apparatus } = await supabase
       .from("apparatus")
-      .select("id")
+      .select("id, name, radio_number, job_number")
       .eq("id", payload.apparatus_id)
       .eq("department_id", currentMember.departmentId)
       .maybeSingle();
@@ -87,6 +87,16 @@ export async function POST(request: Request) {
     // preserve the entered reference in Notes rather than rejecting the repair.
     if (payload.deficiency_id) {
       const enteredReference = payload.deficiency_id.trim();
+      // Members sometimes enter the apparatus/unit number in this optional
+      // field. If it matches the selected apparatus identifier, it is not a
+      // deficiency link; ignore it and continue saving the maintenance record.
+      const enteredNormalized = enteredReference.toLocaleLowerCase();
+      const apparatusReferences = [apparatus.name, apparatus.radio_number, apparatus.job_number]
+        .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+        .map((value) => value.trim().toLocaleLowerCase());
+      if (apparatusReferences.includes(enteredNormalized)) {
+        payload.deficiency_id = null;
+      } else {
       const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
       let deficiency: { id: string } | null = null;
 
@@ -114,6 +124,7 @@ export async function POST(request: Request) {
         payload.deficiency_id = null;
         const referenceNote = `Unlinked deficiency reference entered: ${enteredReference} (no matching deficiency record found in this department).`;
         payload.notes = payload.notes ? `${payload.notes.trim()}\\n\\n${referenceNote}` : referenceNote;
+      }
       }
     }
 
