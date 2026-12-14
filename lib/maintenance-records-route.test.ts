@@ -133,8 +133,8 @@ beforeEach(() => {
     { id: "app-b", department_id: DEPT_B },
   ];
   db.deficiencies = [
-    { id: "def-a", department_id: DEPT_A },
-    { id: "def-b", department_id: DEPT_B },
+    { id: "aaaaaaaa-1111-4111-8111-000000000001", department_id: DEPT_A },
+    { id: "bbbbbbbb-2222-4222-8222-000000000002", department_id: DEPT_B },
   ];
   adminLog.maintenanceInserts = [];
   adminLog.historyInserts = [];
@@ -213,7 +213,7 @@ test("apparatus from another department is rejected", async () => {
 });
 
 test("deficiency from another department is rejected", async () => {
-  const response = await post(validPayload({ deficiency_id: "def-b" }));
+  const response = await post(validPayload({ deficiency_id: "bbbbbbbb-2222-4222-8222-000000000002" }));
 
   assert.equal(response.status, 400);
   assert.equal(adminLog.maintenanceInserts.length, 0);
@@ -270,12 +270,12 @@ test("management member may record another member from the same department", asy
 });
 
 test("linked deficiency writes one history entry for the correct deficiency and member", async () => {
-  const response = await post(validPayload({ deficiency_id: "def-a", completed_by: "m-peer" }));
+  const response = await post(validPayload({ deficiency_id: "aaaaaaaa-1111-4111-8111-000000000001", completed_by: "m-peer" }));
 
   assert.equal(response.status, 200);
   assert.equal(adminLog.historyInserts.length, 1);
   assert.deepEqual(adminLog.historyInserts[0], {
-    deficiency_id: "def-a",
+    deficiency_id: "aaaaaaaa-1111-4111-8111-000000000001",
     event_type: "Maintenance",
     event_description: "Linked Maintenance Record created (MT-2026-0001).",
     member_id: "m-firefighter",
