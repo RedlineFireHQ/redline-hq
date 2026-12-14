@@ -74,19 +74,28 @@ export async function POST(request: Request) {
 
     const { data: apparatus } = await supabase
       .from("apparatus")
-      .select("id")
+      .select("id, name, radio_number, job_number")
       .eq("id", payload.apparatus_id)
       .eq("department_id", currentMember.departmentId)
       .maybeSingle();
     if (!apparatus) return jsonResponse({ ok: false, error: "Apparatus is invalid for this department." }, 400);
 
-    // The form historically called this field "Linked Deficiency ID", but users
-    // naturally enter the human-facing deficiency number (for example, 915).
-    // Resolve either a UUID or a department-scoped deficiency number. If no
-    // matching deficiency exists, keep the maintenance record saveable and
-    // preserve the entered reference in Notes rather than rejecting the repair.
+    // Resolve an optional linked deficiency by UUID or department-scoped number.
+    // An entered value matching the selected apparatus name/radio/job number is
+    // treated as an apparatus reference, not a deficiency link. A missing
+    // deficiency match must never block saving the maintenance record.
     if (payload.deficiency_id) {
       const enteredReference = payload.deficiency_id.trim();
+      // Members sometimes enter the apparatus/unit number in this optional
+      // field. If it matches the selected apparatus identifier, it is not a
+      // deficiency link; ignore it and continue saving the maintenance record.
+      const enteredNormalized = enteredReference.toLocaleLowerCase();
+      const apparatusReferences = [apparatus.name, apparatus.radio_number, apparatus.job_number]
+        .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+        .map((value) => value.trim().toLocaleLowerCase());
+      if (apparatusReferences.includes(enteredNormalized)) {
+        payload.deficiency_id = null;
+      } else {
       const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
       let deficiency: { id: string } | null = null;
 
@@ -114,6 +123,7 @@ export async function POST(request: Request) {
         payload.deficiency_id = null;
         const referenceNote = `Unlinked deficiency reference entered: ${enteredReference} (no matching deficiency record found in this department).`;
         payload.notes = payload.notes ? `${payload.notes.trim()}\\n\\n${referenceNote}` : referenceNote;
+      }
       }
     }
 
