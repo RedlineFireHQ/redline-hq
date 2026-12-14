@@ -119,7 +119,13 @@ export async function POST(request: Request) {
 
       if (deficiency) {
         payload.deficiency_id = deficiency.id;
+      } else if (uuidPattern.test(enteredReference)) {
+        // A UUID is an explicit record reference, not free-form apparatus text.
+        // Never silently discard an invalid or cross-department record link.
+        return jsonResponse({ ok: false, error: "Deficiency is invalid for this department." }, 400);
       } else {
+        // Non-UUID values may be apparatus/unit references entered in this
+        // optional field. Preserve the maintenance save, but do not link them.
         payload.deficiency_id = null;
         const referenceNote = `Unlinked deficiency reference entered: ${enteredReference} (no matching deficiency record found in this department).`;
         payload.notes = payload.notes ? `${payload.notes.trim()}\\n\\n${referenceNote}` : referenceNote;
