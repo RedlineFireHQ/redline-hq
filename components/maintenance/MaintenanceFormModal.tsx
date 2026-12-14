@@ -905,7 +905,7 @@ export default function MaintenanceFormModal({
             </div>
 
             <label className="block md:col-span-2">
-              <span className="mb-2 block text-sm font-semibold text-zinc-200">Linked Deficiency ID</span>
+              <span className="mb-2 block text-sm font-semibold text-zinc-200">Linked Deficiency ID or Number</span>
               <input
                 type="text"
                 value={formState.deficiencyId}

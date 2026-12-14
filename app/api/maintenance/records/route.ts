@@ -80,14 +80,41 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (!apparatus) return jsonResponse({ ok: false, error: "Apparatus is invalid for this department." }, 400);
 
+    // The form historically called this field "Linked Deficiency ID", but users
+    // naturally enter the human-facing deficiency number (for example, 915).
+    // Resolve either a UUID or a department-scoped deficiency number. If no
+    // matching deficiency exists, keep the maintenance record saveable and
+    // preserve the entered reference in Notes rather than rejecting the repair.
     if (payload.deficiency_id) {
-      const { data: deficiency } = await supabase
-        .from("deficiencies")
-        .select("id")
-        .eq("id", payload.deficiency_id)
-        .eq("department_id", currentMember.departmentId)
-        .maybeSingle();
-      if (!deficiency) return jsonResponse({ ok: false, error: "Deficiency is invalid for this department." }, 400);
+      const enteredReference = payload.deficiency_id.trim();
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      let deficiency: { id: string } | null = null;
+
+      if (uuidPattern.test(enteredReference)) {
+        const { data } = await supabase
+          .from("deficiencies")
+          .select("id")
+          .eq("id", enteredReference)
+          .eq("department_id", currentMember.departmentId)
+          .maybeSingle();
+        deficiency = data;
+      } else {
+        const { data } = await supabase
+          .from("deficiencies")
+          .select("id")
+          .eq("deficiency_number", enteredReference)
+          .eq("department_id", currentMember.departmentId)
+          .maybeSingle();
+        deficiency = data;
+      }
+
+      if (deficiency) {
+        payload.deficiency_id = deficiency.id;
+      } else {
+        payload.deficiency_id = null;
+        const referenceNote = `Unlinked deficiency reference entered: ${enteredReference} (no matching deficiency record found in this department).`;
+        payload.notes = payload.notes ? `${payload.notes.trim()}\\n\\n${referenceNote}` : referenceNote;
+      }
     }
 
     if (payload.completed_by) {
