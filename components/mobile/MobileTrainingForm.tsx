@@ -189,6 +189,7 @@ export default function MobileTrainingForm({
         throw new Error(
           submission.error?.message || "Unable to submit training.",
         );
+      let evidenceFailed = false;
       if (evidence) {
         let uploadedPath: string | null = null;
         try {
@@ -218,6 +219,7 @@ export default function MobileTrainingForm({
             });
           if (evidenceInsertError) throw evidenceInsertError;
         } catch (evidenceError) {
+          evidenceFailed = true;
           if (uploadedPath) {
             await supabase.storage.from("training-evidence").remove([uploadedPath]);
           }
@@ -234,7 +236,7 @@ export default function MobileTrainingForm({
         Array.from(new Set(participants)),
       );
       setSaved(true);
-      window.setTimeout(() => router.push("/mobile"), evidenceWarning ? 3500 : 900);
+      window.setTimeout(() => router.push("/mobile"), evidenceFailed ? 5000 : 900);
     } catch (submitError) {
       setError(
         submitError instanceof Error
