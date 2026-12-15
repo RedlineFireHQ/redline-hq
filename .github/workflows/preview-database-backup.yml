@@ -32,6 +32,23 @@ jobs:
             exit 1
           fi
 
+          # GitHub-hosted runners may not have IPv6 connectivity. Force the
+          # Preview project through its IPv4 Session Pooler endpoint. The
+          # pooler host/region was confirmed from the prior authenticated
+          # connection attempt; keep the password from the repository secret.
+          DATABASE_URL="$(python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit, urlunsplit, quote, unquote
+          u = urlsplit(os.environ["DATABASE_URL"])
+          if not u.username or u.password is None:
+              raise SystemExit("PREVIEW_DATABASE_URL must include database username and password")
+          password = quote(unquote(u.password), safe="")
+          username = quote("postgres.sabgmryatojwtjuiqual", safe="")
+          print(urlunsplit(("postgresql", f"{username}:{password}@aws-1-us-east-1.pooler.supabase.com:5432", u.path or "/postgres", u.query, "")))
+          PY
+          )"
+          echo "Using Preview IPv4 Session Pooler (credentials hidden)."
+
           mkdir -p backup
           supabase db dump --db-url "$DATABASE_URL" -f backup/roles.sql --role-only
           supabase db dump --db-url "$DATABASE_URL" -f backup/schema.sql
