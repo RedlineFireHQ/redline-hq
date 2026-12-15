@@ -11,10 +11,26 @@ export default async function MobileInventoryPage() {
   const currentMember = await getCurrentMember(supabase);
   if (!currentMember?.departmentId) return null;
 
+  const { data: department } = await supabase
+    .from("departments")
+    .select("name")
+    .eq("id", currentMember.departmentId)
+    .maybeSingle();
+  const departmentName =
+    typeof department?.name === "string" && department.name.trim()
+      ? department.name.trim()
+      : "Fire Department";
+
   try {
     const items = await loadMobileInventory(supabase, currentMember.departmentId);
-    return <MobileInventory items={items} initialError={null} />;
+    return <MobileInventory items={items} initialError={null} departmentName={departmentName} />;
   } catch (error) {
-    return <MobileInventory items={[]} initialError={error instanceof Error ? error.message : "Unable to load inventory."} />;
+    return (
+      <MobileInventory
+        items={[]}
+        initialError={error instanceof Error ? error.message : "Unable to load inventory."}
+        departmentName={departmentName}
+      />
+    );
   }
 }
