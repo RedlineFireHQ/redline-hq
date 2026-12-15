@@ -95,6 +95,7 @@ export default function MobileTrainingForm({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [evidenceWarning, setEvidenceWarning] = useState<string | null>(null);
   const [participants, setParticipants] = useState<string[]>([memberId]);
   const [participantSearch, setParticipantSearch] = useState("");
   const activeCategories = useMemo(
@@ -188,36 +189,54 @@ export default function MobileTrainingForm({
         throw new Error(
           submission.error?.message || "Unable to submit training.",
         );
+      let evidenceFailed = false;
       if (evidence) {
-        const payload = await fileToPayload(evidence);
-        const safeName = payload.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-        const path = `${departmentId}/${memberId}/${submissionId}/${Date.now()}-${safeName}`;
-        const upload = await supabase.storage.from("training-evidence").upload(
-          path,
-          Uint8Array.from(atob(payload.base64Data), (char) =>
-            char.charCodeAt(0),
-          ),
-          { contentType: payload.mimeType, upsert: false },
-        );
-        if (!upload.error)
-          await supabase
+        let uploadedPath: string | null = null;
+        try {
+          const payload = await fileToPayload(evidence);
+          const safeName = payload.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+          uploadedPath = `${departmentId}/${memberId}/${submissionId}/${Date.now()}-${safeName}`;
+          const upload = await supabase.storage.from("training-evidence").upload(
+            uploadedPath,
+            Uint8Array.from(atob(payload.base64Data), (char) =>
+              char.charCodeAt(0),
+            ),
+            { contentType: payload.mimeType, upsert: false },
+          );
+          if (upload.error) throw upload.error;
+
+          const { error: evidenceInsertError } = await supabase
             .from("training_outside_submission_evidence")
             .insert({
               department_id: departmentId,
               submission_id: submissionId,
               member_id: memberId,
               file_name: payload.fileName,
-              file_path: path,
+              file_path: uploadedPath,
               file_size_bytes: evidence.size,
               mime_type: payload.mimeType,
               uploaded_by: memberId,
             });
+          if (evidenceInsertError) throw evidenceInsertError;
+        } catch (evidenceError) {
+          evidenceFailed = true;
+          if (uploadedPath) {
+            await supabase.storage.from("training-evidence").remove([uploadedPath]);
+          }
+          const reason =
+            evidenceError instanceof Error
+              ? evidenceError.message
+              : "The file could not be uploaded.";
+          setEvidenceWarning(
+            `Your training was submitted, but "${evidence.name}" was not attached. Please open the submission and upload the document again. Details: ${reason}`,
+          );
+        }
       }
       await triggerEmsAllocationRecalculationForMembers(
         Array.from(new Set(participants)),
       );
       setSaved(true);
-      window.setTimeout(() => router.push("/mobile"), 900);
+      window.setTimeout(() => router.push("/mobile"), evidenceFailed ? 5000 : 900);
     } catch (submitError) {
       setError(
         submitError instanceof Error
@@ -240,6 +259,11 @@ export default function MobileTrainingForm({
             Your training was submitted for the existing department review
             workflow.
           </p>
+          {evidenceWarning ? (
+            <p role="alert" className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm leading-6 text-amber-100">
+              {evidenceWarning}
+            </p>
+          ) : null}
         </div>
       </main>
     );
