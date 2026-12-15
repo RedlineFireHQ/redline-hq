@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "30 9 * * *"
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/preview-database-backup.yml"
 
 permissions:
   contents: read
