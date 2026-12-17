@@ -934,7 +934,8 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				label: "Report View",
 				type: "select",
 				options: [
-					{ value: "all", label: "All Assignments" },
+					{ value: "current", label: "Current Assignments" },
+					{ value: "all", label: "All Assignments (Date Range)" },
 					{ value: "equipment", label: "By Equipment" },
 					{ value: "firefighter", label: "By Firefighter" },
 				],
