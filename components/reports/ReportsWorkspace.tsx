@@ -640,6 +640,21 @@ export default function ReportsWorkspace({
 			...drugBoxes.map((item) => ({ value: item.name, label: item.name })),
 		];
 
+		const assignmentEquipmentNames = Array.from(new Set([
+			...apparatuses.map((item) => item.name),
+			...pediatricBags.map((item) => item.name),
+			...drugBoxes.map((item) => item.name),
+			...inspectionScbaPacks.map((item) => item.name),
+			...inspectionGroundLadders.map((item) => item.name),
+			...inspectionGasMonitors.map((item) => item.name),
+			...inspectionRopeItems.map((item) => item.name),
+			...inspectionFireHose.map((item) => item.name),
+		]).filter((name) => Boolean(name?.trim())).sort((left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" })));
+		const assignmentEquipmentOptions = [
+			{ value: "all", label: "All Equipment" },
+			...assignmentEquipmentNames.map((name) => ({ value: name, label: name })),
+		];
+
 		const visibleSources = REPORT_SOURCES.filter((source) => (source.key !== "red-oak-ems-competency" || isRedOakDepartment) && (source.key !== "physicals" || canViewPhysicals) && (source.key !== "ltfr-leave-tracker" || isLewisTownshipDepartment));
 		return visibleSources.map((source) => {
 			if (source.key !== "red-oak-ems-competency" && source.key !== "scba-mask-fit" && source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory" && source.key !== "meetings" && source.key !== "physicals" && source.key !== "ltfr-leave-tracker" && source.key !== "assignments") {
@@ -654,6 +669,10 @@ export default function ReportsWorkspace({
 							...filter,
 							options: memberOptions,
 						};
+					}
+
+					if (source.key === "assignments" && filter.key === "equipment_label") {
+						return { ...filter, options: assignmentEquipmentOptions };
 					}
 
 					if (source.key === "training" && filter.key === "category_id") {
@@ -896,9 +915,18 @@ export default function ReportsWorkspace({
 				return getVisibleInspectionsFilters(selectedSource, inspectionsReportTypeValue);
 			}
 
+			if (selectedSource.key === "assignments") {
+				const view = filters.report_view ?? "current";
+				return selectedSource.filters.filter((filter) =>
+					filter.key === "report_view" ||
+					(view === "firefighter" && filter.key === "member_id") ||
+					(view === "equipment" && (filter.key === "equipment_label" || filter.key === "report_format"))
+				);
+			}
+
 			return selectedSource.filters;
 		},
-		[selectedSource, emsReportTypeValue, apparatusReportTypeValue, inspectionsReportTypeValue],
+		[selectedSource, emsReportTypeValue, apparatusReportTypeValue, inspectionsReportTypeValue, filters.report_view],
 	);
 
 	const sortedRows = useMemo(() => {
