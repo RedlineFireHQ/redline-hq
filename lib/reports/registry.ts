@@ -71,6 +71,15 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 		availability: "available",
 		filters: [
 			{
+				key: "report_view",
+				label: "Report View",
+				type: "select",
+				options: [
+					{ value: "summary", label: "Hours Summary" },
+					{ value: "history", label: "Member Training History" },
+				],
+			},
+			{
 				key: "member_id",
 				label: "Member",
 				type: "select",
