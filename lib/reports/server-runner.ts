@@ -5966,10 +5966,10 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
  let rows = detailRows;
  let columns = source.columns;
  if (view === "equipment" && reportFormat === "summary") {
-  const grouped = new Map<string, { start_date: unknown; end_date: unknown; equipment: unknown; notes: unknown; people: Set<string> }>();
+  const grouped = new Map<string, { start_date: string | null; end_date: string | null; equipment: string | null; notes: string | null; people: Set<string> }>();
   for (const row of detailRows) {
    const key = [row.equipment, row.start_date, row.end_date, row.notes].map((value) => String(value ?? "")).join("|");
-   const group = grouped.get(key) ?? { start_date: row.start_date, end_date: row.end_date, equipment: row.equipment, notes: row.notes, people: new Set<string>() };
+   const group = grouped.get(key) ?? { start_date: row.start_date == null ? null : String(row.start_date), end_date: row.end_date == null ? null : String(row.end_date), equipment: row.equipment == null ? null : String(row.equipment), notes: row.notes == null ? null : String(row.notes), people: new Set<string>() };
    group.people.add(String(row.firefighter ?? "Unknown Member"));
    grouped.set(key, group);
   }
