@@ -15,7 +15,8 @@ export type ReportCategoryKey =
 	| "pre-plans"
 	| "ems"
 	| "inspections"
-	| "activity";
+	| "activity"
+	| "assignments";
 
 export type ReportDatePresetKey =
 	| "all-time"
