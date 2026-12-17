@@ -193,7 +193,7 @@ export default async function ApparatusPage() {
 
           <div className="flex flex-col items-end gap-3">
             <div className="flex flex-wrap items-center justify-end gap-3">
-              <Link href="/apparatus/assignments" className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.08]">Check Assignments</Link>
+              <Link href="/apparatus/assignments" className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.08]">Assignments &amp; Responsibilities</Link>
               <AddApparatusButton
                 canAdd={canAddApparatus}
                 departmentCheckDefaultIntervalDays={
