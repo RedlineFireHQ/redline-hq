@@ -52,13 +52,12 @@ const INVENTORY_GROUPS: Array<{ name: string; keys: string[] }> = [
   { name: "TICs", keys: ["tic_management", "tic_inspection_testing", "tic_assignment", "tic_retire_delete"] },
   { name: "Batteries", keys: ["battery_management", "battery_testing", "battery_assignment", "battery_retire_delete"] },
   { name: "PIE", keys: ["pie_equipment_management", "pie_equipment_inspection_testing", "pie_equipment_assignment", "pie_equipment_retire_delete"] },
+  { name: "Pagers", keys: ["pager_management", "pager_inspection_testing", "pager_assignment", "pager_retire_delete"] },
   { name: "Misc Fire Equipment", keys: ["misc_fire_equipment_management", "misc_fire_equipment_inspection_testing", "misc_fire_equipment_assignment", "misc_fire_equipment_retire_delete"] },
   { name: "Pagers", keys: ["pager_management", "pager_inspection_testing", "pager_assignment", "pager_retire_delete"] },
 ];
 
-const INVENTORY_MANAGEMENT_KEYS = INVENTORY_GROUPS.flatMap((group) =>
-  group.keys.filter((key) => key.endsWith("_management")),
-);
+// Normal inventory responsibility includes creating/editing records, assigning\n// equipment, and recording its inspections/tests. Retirement/deletion remains\n// a separate elevated capability in Advanced.\nconst INVENTORY_STANDARD_KEYS = INVENTORY_GROUPS.flatMap((group) =>\n  group.keys.filter((key) => !key.endsWith("_retire_delete")),\n);\nconst INVENTORY_RETIRE_DELETE_KEYS = INVENTORY_GROUPS.flatMap((group) =>\n  group.keys.filter((key) => key.endsWith("_retire_delete")),\n);\n\nfunction inventoryPermissionCopy(groupName: string, key: string) {\n  if (key.endsWith("_management")) return { label: "Add & Edit", description: `Add new ${groupName.toLowerCase()} records and edit existing records.` };\n  if (key.endsWith("_assignment")) return { label: "Assignment", description: `Assign ${groupName.toLowerCase()} equipment to members or apparatus.` };\n  if (key.endsWith("_retire_delete")) return { label: "Retire & Delete", description: `Retire or delete ${groupName.toLowerCase()} inventory records.` };\n  if (key.endsWith("_calibration")) return { label: "Calibration", description: `Enter and manage ${groupName.toLowerCase()} calibration records and results.` };\n  if (key.endsWith("_service_testing")) return { label: "Service Testing", description: `Enter and manage ${groupName.toLowerCase()} service tests and results.` };\n  if (key.endsWith("_inspection")) return { label: "Inspection", description: `Enter and manage ${groupName.toLowerCase()} inspection records.` };\n  if (key.endsWith("_testing")) return { label: "Inspection & Testing", description: `Enter and manage ${groupName.toLowerCase()} inspections, tests, and results.` };\n  return { label: "Testing", description: `Enter and manage ${groupName.toLowerCase()} testing records and results.` };\n}
 
 const LEGACY_COMPATIBILITY_KEYS = new Set([
   "training_management",
@@ -75,7 +74,7 @@ const CATEGORIES: PermissionCategory[] = [
   { name: "Apparatus", description: "Manage apparatus records and operational configuration.", accessNote: "Everyone can perform apparatus daily checks, inspections, and pump tests.", icon: Truck, primary: { key: "apparatus_management", label: "Manage Apparatus", description: "Manage apparatus records and apparatus-level configuration." }, advanced: [{ key: "apparatus_checks_management", label: "Manage Apparatus Checks", description: "Manage apparatus check requirements and oversight." }, { key: "pump_testing_management", label: "Manage Pump Testing", description: "Manage pump-test records and program settings." }] },
   { name: "Maintenance", description: "Manage maintenance records and service workflows.", accessNote: "Maintenance Field Entry allows mobile field creation only. Maintenance Management allows create, edit, and manage access.", icon: Wrench, primary: { key: "maintenance_management", label: "Manage Maintenance", description: "Allows this member to manage maintenance records and workflows." }, advanced: [{ key: "maintenance_field_entry", label: "Mobile Field Entry", description: "Allows this member to create maintenance records from the mobile field workflow." }] },
   { name: "Deficiencies", description: "Manage reported conditions that need operational attention.", accessNote: "Everyone can view deficiencies.", icon: ClipboardCheck, primary: { key: "deficiency_edit_any", label: "Edit Any Deficiency", description: "Allows this member to edit deficiencies reported by other members." }, advanced: [{ key: "deficiency_resolve", label: "Resolve Deficiencies", description: "Allows this member to mark deficiencies as resolved." }] },
-  { name: "Inventory", description: "Manage inventory records across department equipment categories.", accessNote: "Everyone can inspect and test department equipment. Special permissions control who can add, edit, assign, or retire inventory.", icon: Package, primary: { key: "inventory", label: "Manage Inventory", description: "Grants management access across inventory categories." }, inventoryManagement: true },
+  { name: "Inventory", description: "Manage inventory records across department equipment categories.", accessNote: "Everyone can inspect and test department equipment. Special permissions control who can add, edit, assign, or retire inventory.", icon: Package, primary: { key: "inventory", label: "Manage Inventory", description: "Grants normal inventory responsibilities across categories: add/edit records, assign equipment, and enter inspections and tests. Retire/delete stays separate." }, inventoryManagement: true },
   { name: "EMS", description: "Manage department-level EMS functions and records.", accessNote: "Everyone can log their own EMS training and CE activities.", icon: Stethoscope, primary: { key: "ems_management", label: "Manage EMS", description: "Controls department-level EMS management functions." }, advanced: [{ key: "ems_certification_tracking_management", label: "Manage EMS Certification Tracking", description: "Set up Iowa EMS and National Registry trackers, enter certification details, and renew certification cycles." }] },
   { name: "Pre-Plans", description: "Manage department pre-plans and incident information.", accessNote: "Everyone can view and create pre-plans.", icon: HardHat, primary: { key: "pre_plans_management", label: "Manage Pre-Plans", description: "Allows this member to edit, archive, and delete existing pre-plans." } },
   { name: "Reports", description: "Access department operational reporting.", accessNote: "Reports are restricted to members with this permission.", icon: FileText, primary: { key: "reports_management", label: "Manage Reports", description: "Allows this member to access department Reports." } },
@@ -131,7 +130,7 @@ export default function SpecialPermissionsPanel({
   }
 
   function toggleInventoryManagement() {
-    const managementKeys = INVENTORY_MANAGEMENT_KEYS.filter((key) => optionByKey.has(key));
+    const managementKeys = INVENTORY_STANDARD_KEYS.filter((key) => optionByKey.has(key));
     const shouldEnable = !managementKeys.every((key) => selectedKeys.has(key));
     for (const key of managementKeys) {
       if (selectedKeys.has(key) !== shouldEnable) {
@@ -190,7 +189,7 @@ export default function SpecialPermissionsPanel({
 
       <div className="mb-4 mt-5">
         <h3 className="text-sm font-bold uppercase tracking-[0.16em] text-white">Management Access</h3>
-        <p className="mt-1 text-sm text-neutral-400">Grant access by operational area. Expand Advanced only when more specific capabilities are needed.</p>
+        <p className="mt-1 text-sm text-neutral-400">Grant access by operational area. Every active special permission is listed below. Advanced contains additional controls such as retirement and deletion.</p>
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
@@ -199,7 +198,7 @@ export default function SpecialPermissionsPanel({
           const advancedOptions = (category.advanced ?? []).filter((permission) => optionByKey.has(permission.key));
           const hasAdvanced = category.inventoryManagement || advancedOptions.length > 0;
           const isExpanded = expandedCategories.includes(category.name);
-          const inventoryManagementEnabled = INVENTORY_MANAGEMENT_KEYS.filter((key) => optionByKey.has(key)).every((key) => selectedKeys.has(key));
+          const inventoryManagementEnabled = INVENTORY_STANDARD_KEYS.filter((key) => optionByKey.has(key)).every((key) => selectedKeys.has(key));
 
           return (
             <article key={category.name} className="rounded-lg border border-neutral-700 bg-neutral-900 p-5">
@@ -235,7 +234,7 @@ export default function SpecialPermissionsPanel({
                             return permissions.length > 0 ? (
                               <div key={group.name}>
                                 <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-neutral-500">{group.name}</p>
-                                <div className="space-y-2">{permissions.filter((key) => !key.includes("inspection") && !key.includes("testing") && !key.includes("calibration")).map((key) => renderToggle(key, optionByKey.get(key)?.label ?? key, optionByKey.get(key)?.description ?? "Allows management access for this inventory category."))}</div>
+                                <div className="space-y-2">{permissions.map((key) => { const copy = inventoryPermissionCopy(group.name, key); return renderToggle(key, copy.label, copy.description); })}</div>
                               </div>
                             ) : null;
                           })
