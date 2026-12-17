@@ -35,17 +35,21 @@ const RED_OAK_IMAGES: Record<string, string> = {
   "station generator": "/apparatus/redoak/station-generator.jpg",
 };
 
-const LEWIS_TOWNSHIP_IMAGES: Record<string, string> = {
-  "1751": "/apparatus/lewistownship/1751.jpeg",
-  "1752": "/apparatus/lewistownship/1752.jpeg",
-  "1761": "/apparatus/lewistownship/1761.jpeg",
-  "1762": "/apparatus/lewistownship/1762.jpeg",
-  "1773": "/apparatus/lewistownship/1773.jpeg",
-  "1774": "/apparatus/lewistownship/1774.jpeg",
-  "1785": "/apparatus/lewistownship/1785.jpeg",
-  "1786": "/apparatus/lewistownship/1786.jpeg",
-  "1787": "/apparatus/lewistownship/1787.jpeg",
-  "1790": "/apparatus/lewistownship/1790.jpeg",
+const MAPLE_RIDGE_IMAGES: Record<string, string> = {
+  "114": "/apparatus/mapleridge/114.svg", "115": "/apparatus/mapleridge/115.svg",
+  "116": "/apparatus/mapleridge/116.svg", "117": "/apparatus/mapleridge/117.svg",
+  "120": "/apparatus/mapleridge/120.svg", "brush 120": "/apparatus/mapleridge/120.svg", "brush truck 120": "/apparatus/mapleridge/120.svg",
+  "121": "/apparatus/mapleridge/121.svg", "brush 121": "/apparatus/mapleridge/121.svg", "brush truck 121": "/apparatus/mapleridge/121.svg",
+  "130": "/apparatus/mapleridge/130.svg", "engine 130": "/apparatus/mapleridge/130.svg",
+  "131": "/apparatus/mapleridge/131.svg", "engine 131": "/apparatus/mapleridge/131.svg",
+  "135": "/apparatus/mapleridge/135.svg", "aerial 135": "/apparatus/mapleridge/135.svg",
+  "140": "/apparatus/mapleridge/140.svg", "support 140": "/apparatus/mapleridge/140.svg",
+  "141": "/apparatus/mapleridge/141.svg", "chief 141": "/apparatus/mapleridge/141.svg",
+  "142": "/apparatus/mapleridge/142.svg", "support 142": "/apparatus/mapleridge/142.svg",
+  "145": "/apparatus/mapleridge/145.svg", "tanker 145": "/apparatus/mapleridge/145.svg",
+  "rofd ranger": "/apparatus/mapleridge/ROFD-Ranger.svg",
+  "special operations trailer": "/apparatus/mapleridge/Special-Operations-Trailer.svg",
+  "station generator": "/apparatus/mapleridge/Station-Generator.svg",
 };
 
 const DEPARTMENT_IMAGES = new Map<string, Record<string, string>>([
@@ -53,7 +57,7 @@ const DEPARTMENT_IMAGES = new Map<string, Record<string, string>>([
   ["4d811b72-1857-4cf4-93b5-9cbbd889153f", ELLIOTT_IMAGES],
   ["44a25960-7d46-45c4-94e9-115833072da8", CEDAR_BLUFF_IMAGES],
   ["82f50d14-216a-4dd1-80f4-58459dc97b97", RED_OAK_IMAGES],
-  ["e4c3929f-17a6-42c0-b9fd-e6bf193dce8f", LEWIS_TOWNSHIP_IMAGES],
+  ["fb1a9816-e1c3-493c-8965-562a0349e35f", MAPLE_RIDGE_IMAGES],
 ]);
 
 type ApparatusImageSource = {
