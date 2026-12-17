@@ -212,7 +212,9 @@ export default function SpecialPermissionsPanel({
           const advancedOptions = (category.advanced ?? []).filter((permission) => optionByKey.has(permission.key));
           const hasAdvanced = category.inventoryManagement || advancedOptions.length > 0;
           const isExpanded = expandedCategories.includes(category.name);
-          const inventoryManagementEnabled = INVENTORY_STANDARD_KEYS.filter((key) => optionByKey.has(key)).every((key) => selectedKeys.has(key));
+          const availableInventoryStandardKeys = INVENTORY_STANDARD_KEYS.filter((key) => optionByKey.has(key));
+          const enabledInventoryStandardCount = availableInventoryStandardKeys.filter((key) => selectedKeys.has(key)).length;
+          const inventoryManagementEnabled = availableInventoryStandardKeys.length > 0 && enabledInventoryStandardCount === availableInventoryStandardKeys.length;
 
           return (
             <article key={category.name} className="rounded-lg border border-neutral-700 bg-neutral-900 p-5">
@@ -230,6 +232,13 @@ export default function SpecialPermissionsPanel({
                     <span className="min-w-0"><span className="block font-semibold text-white">{category.primary.label}</span><span className="mt-1 block text-xs leading-5 text-neutral-400">{category.primary.description}</span></span>
                     <input type="checkbox" checked={inventoryManagementEnabled} onChange={toggleInventoryManagement} className="h-4 w-4 accent-red-500" />
                   </label>
+                  <p className="mt-2 text-xs text-neutral-400">
+                    {inventoryManagementEnabled
+                      ? "All normal inventory permissions are enabled. Retire/delete remains separate."
+                      : enabledInventoryStandardCount > 0
+                        ? `${enabledInventoryStandardCount} of ${availableInventoryStandardKeys.length} normal inventory permissions enabled. Select this to enable all.`
+                        : "No normal inventory permissions enabled. Select this to enable add/edit, assignment, inspection, and testing across inventory categories."}
+                  </p>
                 ) : renderToggle(category.primary.key, category.primary.label, category.primary.description)}
               </div>
 
