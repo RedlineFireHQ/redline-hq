@@ -51,6 +51,8 @@ export default function EditMemberButton({
   const [isOpen, setIsOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [hireStartDateChanged, setHireStartDateChanged] = useState(false);
+  const [inactiveDateChanged, setInactiveDateChanged] = useState(false);
   const [formState, setFormState] = useState<EditMemberFormState>({
     firstName: initialFirstName,
     lastName: initialLastName,
@@ -87,12 +89,19 @@ export default function EditMemberButton({
     setIsSaving(true);
 
     try {
+      const { hireStartDate, inactiveDate, ...memberFields } = formState;
+      const updatePayload: Record<string, unknown> = { ...memberFields };
+      // Dates are sent only when the user explicitly edits them. This prevents
+      // permission-only/profile edits from rewriting blank or existing dates.
+      if (hireStartDateChanged) updatePayload.hireStartDate = hireStartDate;
+      if (inactiveDateChanged) updatePayload.inactiveDate = inactiveDate;
+
       const response = await fetch(`/api/personnel/members/${memberId}`, {
         method: "PATCH",
         headers: {
           "content-type": "application/json",
         },
-        body: JSON.stringify(formState),
+        body: JSON.stringify(updatePayload),
       });
 
       const payload = (await response.json()) as { ok?: boolean; error?: string };
@@ -187,7 +196,10 @@ export default function EditMemberButton({
                   <input
                     type="date"
                     value={formState.hireStartDate}
-                    onChange={(event) => setFormState((current) => ({ ...current, hireStartDate: event.target.value }))}
+                    onChange={(event) => {
+                      setHireStartDateChanged(true);
+                      setFormState((current) => ({ ...current, hireStartDate: event.target.value }));
+                    }}
                     className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-white"
                   />
                 </label>
@@ -197,7 +209,10 @@ export default function EditMemberButton({
                   <input
                     type="date"
                     value={formState.inactiveDate}
-                    onChange={(event) => setFormState((current) => ({ ...current, inactiveDate: event.target.value }))}
+                    onChange={(event) => {
+                      setInactiveDateChanged(true);
+                      setFormState((current) => ({ ...current, inactiveDate: event.target.value }));
+                    }}
                     className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-white"
                     disabled={formState.active}
                     required={!formState.active}
@@ -210,6 +225,7 @@ export default function EditMemberButton({
                     checked={formState.active}
                     onChange={(event) => {
                       const nextActive = event.target.checked;
+                      setInactiveDateChanged(true);
                       setFormState((current) => ({
                         ...current,
                         active: nextActive,
