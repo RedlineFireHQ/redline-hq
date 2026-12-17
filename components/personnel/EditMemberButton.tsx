@@ -193,30 +193,44 @@ export default function EditMemberButton({
 
                 <label className="text-sm text-neutral-300">
                   Hire / Start Date
-                  <input
-                    type="date"
-                    value={formState.hireStartDate}
-                    onChange={(event) => {
-                      setHireStartDateChanged(true);
-                      setFormState((current) => ({ ...current, hireStartDate: event.target.value }));
-                    }}
-                    className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-white"
-                  />
+                  <span className="relative mt-1 block">
+                    <input
+                      type="date"
+                      value={formState.hireStartDate}
+                      onChange={(event) => {
+                        setHireStartDateChanged(true);
+                        setFormState((current) => ({ ...current, hireStartDate: event.target.value }));
+                      }}
+                      className={`w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 focus:text-white ${formState.hireStartDate ? "text-white" : "text-transparent"}`}
+                    />
+                    {!formState.hireStartDate ? (
+                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-neutral-500">
+                        MM/DD/YYYY
+                      </span>
+                    ) : null}
+                  </span>
                 </label>
 
                 <label className="text-sm text-neutral-300">
                   Exit / Inactive Date
-                  <input
-                    type="date"
-                    value={formState.inactiveDate}
-                    onChange={(event) => {
-                      setInactiveDateChanged(true);
-                      setFormState((current) => ({ ...current, inactiveDate: event.target.value }));
-                    }}
-                    className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-white"
-                    disabled={formState.active}
-                    required={!formState.active}
-                  />
+                  <span className="relative mt-1 block">
+                    <input
+                      type="date"
+                      value={formState.inactiveDate}
+                      onChange={(event) => {
+                        setInactiveDateChanged(true);
+                        setFormState((current) => ({ ...current, inactiveDate: event.target.value }));
+                      }}
+                      className={`w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 focus:text-white disabled:cursor-not-allowed ${formState.inactiveDate ? "text-white" : "text-transparent"}`}
+                      disabled={formState.active}
+                      required={!formState.active}
+                    />
+                    {!formState.inactiveDate ? (
+                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-neutral-500">
+                        MM/DD/YYYY
+                      </span>
+                    ) : null}
+                  </span>
                 </label>
 
                 <label className="flex items-center gap-3 text-sm text-neutral-300 md:mt-7">
