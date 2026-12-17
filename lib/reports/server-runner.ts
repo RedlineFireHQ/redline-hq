@@ -5668,6 +5668,63 @@ async function runTrainingReport(
 			return rightTime - leftTime;
 		});
 
+	const reportView = normalizeText(request.filters.report_view) || "summary";
+	if (reportView === "history") {
+		if (!memberFilter || memberFilter === "all") {
+			return buildError("INVALID_INPUT", "Select a department member to generate their training history.");
+		}
+
+		const historyRows: ReportRow[] = filteredRecords.map((record) => ({
+			member_name: record.memberName,
+				training_date: formatDateOnlyLabel(record.trainingDateRaw),
+				class_name: record.trainingName,
+				category_name: record.categoryName,
+				hours_earned: formatHoursValue(record.hours),
+				training_source: record.sourceType,
+				training_type: record.trainingType,
+				instructor: record.instructorName,
+				location: record.location,
+			}));
+		const historyColumns = [
+			{ key: "member_name", label: "Member" },
+			{ key: "training_date", label: "Date" },
+			{ key: "class_name", label: "Class / Training" },
+			{ key: "category_name", label: "Category" },
+			{ key: "hours_earned", label: "Hours Earned" },
+			{ key: "training_source", label: "Record Source" },
+			{ key: "training_type", label: "Training Type" },
+			{ key: "instructor", label: "Instructor" },
+			{ key: "location", label: "Location" },
+		];
+		const historyHours = filteredRecords.reduce((total, record) => total + record.hours, 0);
+		const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+		const page = Math.max(1, Number(request.page) || 1);
+		const offset = (page - 1) * pageSize;
+		return {
+			ok: true,
+			comingSoon: false,
+			source: { key: source.key, name: source.name, description: source.description },
+			departmentName: context.departmentName,
+			generatedAt: new Date().toISOString(),
+			period: {
+				from: request.dateRange.from,
+				to: request.dateRange.to,
+				label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to),
+				basisLabel: getTrainingPeriodBasisLabel(),
+			},
+			filtersApplied: buildAppliedFilters(source, request.filters, request.searchTerm),
+			summary: [
+				{ label: "Training Entries", value: String(historyRows.length) },
+				{ label: "Total Hours Earned", value: `${formatHoursValue(historyHours)} hrs` },
+			],
+			columns: historyColumns,
+			rows: historyRows.slice(offset, offset + pageSize),
+			totalRows: historyRows.length,
+			page,
+			pageSize,
+		};
+	}
+
 	const totalHours = filteredRecords.reduce((total, record) => total + record.hours, 0);
 	const memberDirectoryById = new Map<string, string>();
 	for (const member of (membersQuery.data ?? []) as MemberNameRow[]) {
