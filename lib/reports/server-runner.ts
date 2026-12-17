@@ -5916,38 +5916,113 @@ function resolveDateRange(request: ReportRunRequest):
 }
 
 async function runAssignmentsReport(request: ReportRunRequest, context: ReportContext, source: ReportSourceConfig, from: string, toExclusive: string): Promise<ReportRunResponse> {
- const filters=request.filters??{};
- const view=filters.report_view||"current";
- let groupQuery=context.supabase.from("responsibility_assignment_groups").select("id,title,start_date,end_date,notes").eq("department_id",context.departmentId);
- if(view==="current"){const today=new Date().toISOString().slice(0,10);groupQuery=groupQuery.lte("start_date",today).gte("end_date",today);}else{groupQuery=groupQuery.lt("start_date",toExclusive.slice(0,10)).gte("end_date",from.slice(0,10));}
- const {data:groups,error}=await groupQuery.order("start_date",{ascending:false});
- if(error)return buildError("QUERY_ERROR","Unable to load assignment records.");
- const ids=(groups??[]).map(g=>g.id);
- const [membersResult,assetsResult]=ids.length?await Promise.all([
-  context.supabase.from("responsibility_assignment_members").select("group_id,member_id,members(first_name,last_name)").eq("department_id",context.departmentId).in("group_id",ids),
-  context.supabase.from("responsibility_assignment_assets").select("group_id,asset_label").eq("department_id",context.departmentId).in("group_id",ids),
- ]):[{data:[],error:null},{data:[],error:null}];
- if(membersResult.error||assetsResult.error)return buildError("QUERY_ERROR","Unable to load assignment details.");
- const selectedMember=filters.member_id&&filters.member_id!=="all"?filters.member_id:null;
- const equipmentQuery=(filters.equipment_search||"").trim().toLowerCase();
- const search=(request.searchTerm||"").trim().toLowerCase();
- const rows:ReportRow[]=[];
- for(const g of groups??[]){
-  const ms=(membersResult.data??[]).filter((m:any)=>m.group_id===g.id&&(selectedMember===null||m.member_id===selectedMember));
-  const as=(assetsResult.data??[]).filter((a:any)=>a.group_id===g.id&&(!equipmentQuery||String(a.asset_label??"").toLowerCase().includes(equipmentQuery)));
-  for(const m of ms){const relation=Array.isArray(m.members)?m.members[0]:m.members;const name=[relation?.first_name,relation?.last_name].filter(Boolean).join(" ")||"Unknown Member";
-   for(const a of as){const row:ReportRow={start_date:g.start_date,end_date:g.end_date,firefighter:name,equipment:a.asset_label,notes:g.notes};
-    if(!search||Object.values(row).some(v=>String(v??"").toLowerCase().includes(search)))rows.push(row);
+ const filters = request.filters ?? {};
+ const view = filters.report_view || "current";
+ const selectedMember = filters.member_id && filters.member_id !== "all" ? filters.member_id : null;
+ const selectedEquipment = filters.equipment_label && filters.equipment_label !== "all" ? filters.equipment_label : null;
+ const reportFormat = filters.report_format === "detail" ? "detail" : "summary";
+ const search = (request.searchTerm || "").trim().toLowerCase();
+
+ let groupQuery = context.supabase
+  .from("responsibility_assignment_groups")
+  .select("id,title,start_date,end_date,notes")
+  .eq("department_id", context.departmentId);
+ if (view === "current") {
+  const today = new Date().toISOString().slice(0, 10);
+  groupQuery = groupQuery.lte("start_date", today).gte("end_date", today);
+ } else {
+  groupQuery = groupQuery.lt("start_date", toExclusive.slice(0, 10)).gte("end_date", from.slice(0, 10));
+ }
+ const { data: groups, error } = await groupQuery.order("start_date", { ascending: false });
+ if (error) return buildError("QUERY_ERROR", "Unable to load assignment records.");
+
+ const ids = (groups ?? []).map((group) => group.id);
+ const [membersResult, assetsResult] = ids.length ? await Promise.all([
+  context.supabase.from("responsibility_assignment_members").select("group_id,member_id,members(first_name,last_name)").eq("department_id", context.departmentId).in("group_id", ids),
+  context.supabase.from("responsibility_assignment_assets").select("group_id,asset_label").eq("department_id", context.departmentId).in("group_id", ids),
+ ]) : [{ data: [], error: null }, { data: [], error: null }];
+ if (membersResult.error || assetsResult.error) return buildError("QUERY_ERROR", "Unable to load assignment details.");
+
+ const detailRows: ReportRow[] = [];
+ for (const group of groups ?? []) {
+  const groupMembers = (membersResult.data ?? []).filter((member: any) => member.group_id === group.id && (!selectedMember || member.member_id === selectedMember));
+  const groupAssets = (assetsResult.data ?? []).filter((asset: any) => asset.group_id === group.id && (!selectedEquipment || String(asset.asset_label ?? "") === selectedEquipment));
+  for (const member of groupMembers) {
+   const relation = Array.isArray(member.members) ? member.members[0] : member.members;
+   const name = [relation?.first_name, relation?.last_name].filter(Boolean).join(" ") || "Unknown Member";
+   for (const asset of groupAssets) {
+    const row: ReportRow = { start_date: group.start_date, end_date: group.end_date, firefighter: name, equipment: asset.asset_label, notes: group.notes };
+    if (!search || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(search))) detailRows.push(row);
    }
   }
  }
- rows.sort((a,b)=>view==="equipment"?String(a.equipment??"").localeCompare(String(b.equipment??""))||String(b.start_date??"").localeCompare(String(a.start_date??"")):view==="firefighter"?String(a.firefighter??"").localeCompare(String(b.firefighter??""))||String(b.start_date??"").localeCompare(String(a.start_date??"")):String(b.start_date??"").localeCompare(String(a.start_date??"")));
- const pageSize=request.pageSize===0?Number.MAX_SAFE_INTEGER:Math.max(1,Math.min(Number(request.pageSize)||50,200));const page=Math.max(1,Number(request.page)||1);const offset=(page-1)*pageSize;
- const filtersApplied=[] as {label:string;value:string}[];
- if(view!=="current")filtersApplied.push({label:"Report View",value:view==="all"?"All Assignments (Date Range)":view==="equipment"?"By Equipment":"By Firefighter"});
- if(selectedMember){const match=(membersResult.data??[]).find((m:any)=>m.member_id===selectedMember);const relation=match?(Array.isArray(match.members)?match.members[0]:match.members):null;filtersApplied.push({label:"Firefighter",value:[relation?.first_name,relation?.last_name].filter(Boolean).join(" ")});}
- if(equipmentQuery)filtersApplied.push({label:"Equipment / Apparatus",value:filters.equipment_search});
- return {ok:true,comingSoon:false,source:{key:source.key,name:source.name,description:source.description},departmentName:context.departmentName,generatedAt:new Date().toISOString(),period:{from:view==="current"?new Date().toISOString().slice(0,10):from.slice(0,10),to:view==="current"?new Date().toISOString().slice(0,10):new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10),label:view==="current"?"Current Assignments":formatReportPeriodLabel(from.slice(0,10),new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10)),basisLabel:view==="current"?"Current as of Today":"Assignment Date Range"},filtersApplied,columns:source.columns,rows:rows.slice(offset,offset+pageSize),totalRows:rows.length,page,pageSize};
+
+ detailRows.sort((left, right) => view === "equipment"
+  ? String(left.equipment ?? "").localeCompare(String(right.equipment ?? ""), undefined, { numeric: true }) || String(right.start_date ?? "").localeCompare(String(left.start_date ?? ""))
+  : view === "firefighter"
+   ? String(left.firefighter ?? "").localeCompare(String(right.firefighter ?? "")) || String(right.start_date ?? "").localeCompare(String(left.start_date ?? ""))
+   : String(right.start_date ?? "").localeCompare(String(left.start_date ?? "")));
+
+ let rows = detailRows;
+ let columns = source.columns;
+ if (view === "equipment" && reportFormat === "summary") {
+  const grouped = new Map<string, { start_date: unknown; end_date: unknown; equipment: unknown; notes: unknown; people: Set<string> }>();
+  for (const row of detailRows) {
+   const key = [row.equipment, row.start_date, row.end_date, row.notes].map((value) => String(value ?? "")).join("|");
+   const group = grouped.get(key) ?? { start_date: row.start_date, end_date: row.end_date, equipment: row.equipment, notes: row.notes, people: new Set<string>() };
+   group.people.add(String(row.firefighter ?? "Unknown Member"));
+   grouped.set(key, group);
+  }
+  rows = Array.from(grouped.values()).map((group) => ({
+   start_date: group.start_date,
+   end_date: group.end_date,
+   equipment: group.equipment,
+   responsible_firefighters: Array.from(group.people).sort((left, right) => left.localeCompare(right)).join(", "),
+   notes: group.notes,
+  }));
+  columns = [
+   { key: "equipment", label: "Apparatus / Equipment" },
+   { key: "responsible_firefighters", label: "Responsible Firefighters" },
+   { key: "start_date", label: "Start Date" },
+   { key: "end_date", label: "End Date" },
+   { key: "notes", label: "Notes" },
+  ];
+ }
+
+ const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+ const page = Math.max(1, Number(request.page) || 1);
+ const offset = (page - 1) * pageSize;
+ const filtersApplied: { label: string; value: string }[] = [];
+ if (view !== "current") filtersApplied.push({ label: "Report View", value: view === "all" ? "All Assignments (Date Range)" : view === "equipment" ? "By Equipment" : "By Firefighter" });
+ if (selectedMember) {
+  const match = (membersResult.data ?? []).find((member: any) => member.member_id === selectedMember);
+  const relation = match ? (Array.isArray(match.members) ? match.members[0] : match.members) : null;
+  filtersApplied.push({ label: "Firefighter", value: [relation?.first_name, relation?.last_name].filter(Boolean).join(" ") });
+ }
+ if (selectedEquipment) filtersApplied.push({ label: "Equipment / Apparatus", value: selectedEquipment });
+ if (view === "equipment") filtersApplied.push({ label: "Report Format", value: reportFormat === "summary" ? "Compact Equipment Summary" : "Individual Responsibility Detail" });
+
+ const today = new Date().toISOString().slice(0, 10);
+ const periodEnd = new Date(new Date(toExclusive).getTime() - 86400000).toISOString().slice(0, 10);
+ return {
+  ok: true,
+  comingSoon: false,
+  source: { key: source.key, name: source.name, description: source.description },
+  departmentName: context.departmentName,
+  generatedAt: new Date().toISOString(),
+  period: {
+   from: view === "current" ? today : from.slice(0, 10),
+   to: view === "current" ? today : periodEnd,
+   label: view === "current" ? "Current Assignments" : formatReportPeriodLabel(from.slice(0, 10), periodEnd),
+   basisLabel: view === "current" ? "Current as of Today" : "Assignment Date Range",
+  },
+  filtersApplied,
+  columns,
+  rows: rows.slice(offset, offset + pageSize),
+  totalRows: rows.length,
+  page,
+  pageSize,
+ };
 }
 
 export async function runReport(
