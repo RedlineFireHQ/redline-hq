@@ -640,20 +640,6 @@ export default function ReportsWorkspace({
 			...drugBoxes.map((item) => ({ value: item.name, label: item.name })),
 		];
 
-		const assignmentEquipmentNames: string[] = Array.from(new Set<string>([
-			...apparatuses.map((item) => item.name),
-			...pediatricBags.map((item) => item.name),
-			...drugBoxes.map((item) => item.name),
-			...inspectionScbaPacks.map((item) => item.name),
-			...inspectionGroundLadders.map((item) => item.name),
-			...inspectionGasMonitors.map((item) => item.name),
-			...inspectionRopeItems.map((item) => item.name),
-			...inspectionFireHose.map((item) => item.name),
-		])).filter((name) => typeof name === "string" && name.trim().length > 0).sort((left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" }));
-		const assignmentEquipmentOptions = [
-			{ value: "all", label: "All Equipment" },
-			...assignmentEquipmentNames.map((name) => ({ value: name, label: name })),
-		];
 
 		const visibleSources = REPORT_SOURCES.filter((source) => (source.key !== "red-oak-ems-competency" || isRedOakDepartment) && (source.key !== "physicals" || canViewPhysicals) && (source.key !== "ltfr-leave-tracker" || isLewisTownshipDepartment));
 		return visibleSources.map((source) => {
@@ -671,9 +657,6 @@ export default function ReportsWorkspace({
 						};
 					}
 
-					if (source.key === "assignments" && filter.key === "equipment_label") {
-						return { ...filter, options: assignmentEquipmentOptions };
-					}
 
 					if (source.key === "training" && filter.key === "category_id") {
 						return {
@@ -920,7 +903,7 @@ export default function ReportsWorkspace({
 				return selectedSource.filters.filter((filter) =>
 					filter.key === "report_view" ||
 					(view === "firefighter" && filter.key === "member_id") ||
-					(view === "equipment" && (filter.key === "equipment_label" || filter.key === "report_format"))
+					(view === "equipment" && (filter.key === "equipment_type" || filter.key === "equipment_search" || filter.key === "report_format"))
 				);
 			}
 
