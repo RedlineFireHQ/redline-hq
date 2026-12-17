@@ -926,15 +926,37 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 	{
 		key: "assignments",
 		name: "Assignments & Responsibilities",
-		description: "Who was responsible for department members and equipment during a selected date range.",
+		description: "See who is responsible for each department asset, or review everything assigned to a firefighter.",
 		availability: "available",
-		filters: [],
+		filters: [
+			{
+				key: "report_view",
+				label: "Report View",
+				type: "select",
+				options: [
+					{ value: "all", label: "All Assignments" },
+					{ value: "equipment", label: "By Equipment" },
+					{ value: "firefighter", label: "By Firefighter" },
+				],
+			},
+			{
+				key: "member_id",
+				label: "Firefighter",
+				type: "select",
+				options: [{ value: "all", label: "All Firefighters" }],
+			},
+			{
+				key: "equipment_search",
+				label: "Equipment / Apparatus",
+				type: "text",
+				placeholder: "Search by apparatus name or equipment number",
+			},
+		],
 		columns: [
-			{ key: "assignment_name", label: "Assignment" },
 			{ key: "start_date", label: "Start Date" },
 			{ key: "end_date", label: "End Date" },
 			{ key: "firefighter", label: "Responsible Firefighter" },
-			{ key: "equipment", label: "Assigned Equipment" },
+			{ key: "equipment", label: "Apparatus / Equipment" },
 			{ key: "notes", label: "Notes" },
 		],
 	},
