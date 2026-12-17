@@ -923,6 +923,21 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 			{ key: "evaluator", label: "Evaluator" },
 		],
 	}
+	{
+		key: "assignments",
+		name: "Assignments & Responsibilities",
+		description: "Who was responsible for department members and equipment during a selected date range.",
+		availability: "available",
+		filters: [],
+		columns: [
+			{ key: "assignment_name", label: "Assignment" },
+			{ key: "start_date", label: "Start Date" },
+			{ key: "end_date", label: "End Date" },
+			{ key: "firefighter", label: "Responsible Firefighter" },
+			{ key: "equipment", label: "Assigned Equipment" },
+			{ key: "notes", label: "Notes" },
+		],
+	},
 ];
 
 export function getReportSourceConfig(categoryKey: string) {
