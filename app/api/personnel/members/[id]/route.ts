@@ -89,8 +89,26 @@ export async function PATCH(request: Request, context: RouteContext) {
     const phone = normalizeOptionalString(payload.phone);
     const rank = normalizeOptionalString(payload.rank);
     const active = payload.active === false ? false : true;
-    const hireStartDate = normalizeOptionalDate(payload.hireStartDate);
-    const inactiveDate = normalizeOptionalDate(payload.inactiveDate);
+
+    // If a date was not included in the request, preserve the stored value.
+    // This is essential for edits that only change permissions or contact data.
+    const { data: existingMember, error: existingMemberError } = await supabase
+      .from("members")
+      .select("hire_start_date, inactive_date")
+      .eq("id", id)
+      .eq("department_id", currentMember.departmentId)
+      .maybeSingle();
+
+    if (existingMemberError || !existingMember) {
+      return jsonResponse({ ok: false, error: existingMemberError?.message || "Member not found in this department." }, 404);
+    }
+
+    const hireStartDate = Object.prototype.hasOwnProperty.call(payload, "hireStartDate")
+      ? normalizeOptionalDate(payload.hireStartDate)
+      : existingMember.hire_start_date;
+    const inactiveDate = Object.prototype.hasOwnProperty.call(payload, "inactiveDate")
+      ? normalizeOptionalDate(payload.inactiveDate)
+      : existingMember.inactive_date;
     const specialPermissionsEnabled = payload.specialPermissionsEnabled === true;
     const permissionKeys = normalizePermissionKeys(payload.permissionKeys);
 
