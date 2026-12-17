@@ -52,12 +52,26 @@ const INVENTORY_GROUPS: Array<{ name: string; keys: string[] }> = [
   { name: "TICs", keys: ["tic_management", "tic_inspection_testing", "tic_assignment", "tic_retire_delete"] },
   { name: "Batteries", keys: ["battery_management", "battery_testing", "battery_assignment", "battery_retire_delete"] },
   { name: "PIE", keys: ["pie_equipment_management", "pie_equipment_inspection_testing", "pie_equipment_assignment", "pie_equipment_retire_delete"] },
-  { name: "Pagers", keys: ["pager_management", "pager_inspection_testing", "pager_assignment", "pager_retire_delete"] },
   { name: "Misc Fire Equipment", keys: ["misc_fire_equipment_management", "misc_fire_equipment_inspection_testing", "misc_fire_equipment_assignment", "misc_fire_equipment_retire_delete"] },
   { name: "Pagers", keys: ["pager_management", "pager_inspection_testing", "pager_assignment", "pager_retire_delete"] },
 ];
 
-// Normal inventory responsibility includes creating/editing records, assigning\n// equipment, and recording its inspections/tests. Retirement/deletion remains\n// a separate elevated capability in Advanced.\nconst INVENTORY_STANDARD_KEYS = INVENTORY_GROUPS.flatMap((group) =>\n  group.keys.filter((key) => !key.endsWith("_retire_delete")),\n);\nconst INVENTORY_RETIRE_DELETE_KEYS = INVENTORY_GROUPS.flatMap((group) =>\n  group.keys.filter((key) => key.endsWith("_retire_delete")),\n);\n\nfunction inventoryPermissionCopy(groupName: string, key: string) {\n  if (key.endsWith("_management")) return { label: "Add & Edit", description: `Add new ${groupName.toLowerCase()} records and edit existing records.` };\n  if (key.endsWith("_assignment")) return { label: "Assignment", description: `Assign ${groupName.toLowerCase()} equipment to members or apparatus.` };\n  if (key.endsWith("_retire_delete")) return { label: "Retire & Delete", description: `Retire or delete ${groupName.toLowerCase()} inventory records.` };\n  if (key.endsWith("_calibration")) return { label: "Calibration", description: `Enter and manage ${groupName.toLowerCase()} calibration records and results.` };\n  if (key.endsWith("_service_testing")) return { label: "Service Testing", description: `Enter and manage ${groupName.toLowerCase()} service tests and results.` };\n  if (key.endsWith("_inspection")) return { label: "Inspection", description: `Enter and manage ${groupName.toLowerCase()} inspection records.` };\n  if (key.endsWith("_testing")) return { label: "Inspection & Testing", description: `Enter and manage ${groupName.toLowerCase()} inspections, tests, and results.` };\n  return { label: "Testing", description: `Enter and manage ${groupName.toLowerCase()} testing records and results.` };\n}
+// Normal inventory responsibility includes creating/editing records, assigning
+// equipment, and recording its inspections/tests. Retirement/deletion remains
+// a separate elevated capability in Advanced.
+const INVENTORY_STANDARD_KEYS = INVENTORY_GROUPS.flatMap((group) =>
+  group.keys.filter((key) => !key.endsWith("_retire_delete")),
+);
+function inventoryPermissionCopy(groupName: string, key: string) {
+  if (key.endsWith("_management")) return { label: "Add & Edit", description: `Add new ${groupName.toLowerCase()} records and edit existing records.` };
+  if (key.endsWith("_assignment")) return { label: "Assignment", description: `Assign ${groupName.toLowerCase()} equipment to members or apparatus.` };
+  if (key.endsWith("_retire_delete")) return { label: "Retire & Delete", description: `Retire or delete ${groupName.toLowerCase()} inventory records.` };
+  if (key.endsWith("_calibration")) return { label: "Calibration", description: `Enter and manage ${groupName.toLowerCase()} calibration records and results.` };
+  if (key.endsWith("_service_testing")) return { label: "Service Testing", description: `Enter and manage ${groupName.toLowerCase()} service tests and results.` };
+  if (key.endsWith("_inspection")) return { label: "Inspection", description: `Enter and manage ${groupName.toLowerCase()} inspection records.` };
+  if (key.endsWith("_testing")) return { label: "Inspection & Testing", description: `Enter and manage ${groupName.toLowerCase()} inspections, tests, and results.` };
+  return { label: "Testing", description: `Enter and manage ${groupName.toLowerCase()} testing records and results.` };
+}
 
 const LEGACY_COMPATIBILITY_KEYS = new Set([
   "training_management",
@@ -106,7 +120,7 @@ export default function SpecialPermissionsPanel({
   const hasFullManagementAccess = applicablePermissionKeys.length > 0 && applicablePermissionKeys.every((key) => selectedKeys.has(key));
   const enabledCategories = CATEGORIES.filter((category) => {
     if (category.inventoryManagement) {
-      return INVENTORY_MANAGEMENT_KEYS.some((key) => selectedKeys.has(key));
+      return INVENTORY_STANDARD_KEYS.some((key) => selectedKeys.has(key));
     }
 
     return [category.primary.key, ...(category.advanced ?? []).map((permission) => permission.key)]
