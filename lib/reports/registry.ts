@@ -922,7 +922,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 			{ key: "overall_status", label: "Overall Status" },
 			{ key: "evaluator", label: "Evaluator" },
 		],
-	}
+	},
 	{
 		key: "assignments",
 		name: "Assignments & Responsibilities",
