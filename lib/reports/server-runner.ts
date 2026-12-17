@@ -5924,19 +5924,28 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
   context.supabase.from("responsibility_assignment_assets").select("group_id,asset_label").eq("department_id",context.departmentId).in("group_id",ids),
  ]):[{data:[],error:null},{data:[],error:null}];
  if(membersResult.error||assetsResult.error)return buildError("QUERY_ERROR","Unable to load assignment details.");
+ const filters=request.filters??{};
+ const selectedMember=filters.member_id&&filters.member_id!=="all"?filters.member_id:null;
+ const equipmentQuery=(filters.equipment_search||"").trim().toLowerCase();
+ const view=filters.report_view||"all";
  const search=(request.searchTerm||"").trim().toLowerCase();
  const rows:ReportRow[]=[];
  for(const g of groups??[]){
-  const ms=(membersResult.data??[]).filter((m:any)=>m.group_id===g.id);
-  const as=(assetsResult.data??[]).filter((a:any)=>a.group_id===g.id);
+  const ms=(membersResult.data??[]).filter((m:any)=>m.group_id===g.id&&(selectedMember===null||m.member_id===selectedMember));
+  const as=(assetsResult.data??[]).filter((a:any)=>a.group_id===g.id&&(!equipmentQuery||String(a.asset_label??"").toLowerCase().includes(equipmentQuery)));
   for(const m of ms){const relation=Array.isArray(m.members)?m.members[0]:m.members;const name=[relation?.first_name,relation?.last_name].filter(Boolean).join(" ")||"Unknown Member";
-   for(const a of as){const row:ReportRow={assignment_name:g.title||"Equipment responsibilities",start_date:g.start_date,end_date:g.end_date,firefighter:name,equipment:a.asset_label,notes:g.notes};
+   for(const a of as){const row:ReportRow={start_date:g.start_date,end_date:g.end_date,firefighter:name,equipment:a.asset_label,notes:g.notes};
     if(!search||Object.values(row).some(v=>String(v??"").toLowerCase().includes(search)))rows.push(row);
    }
   }
  }
+ rows.sort((a,b)=>view==="equipment"?String(a.equipment??"").localeCompare(String(b.equipment??""))||String(b.start_date??"").localeCompare(String(a.start_date??"")):view==="firefighter"?String(a.firefighter??"").localeCompare(String(b.firefighter??""))||String(b.start_date??"").localeCompare(String(a.start_date??"")):String(b.start_date??"").localeCompare(String(a.start_date??"")));
  const pageSize=request.pageSize===0?Number.MAX_SAFE_INTEGER:Math.max(1,Math.min(Number(request.pageSize)||50,200));const page=Math.max(1,Number(request.page)||1);const offset=(page-1)*pageSize;
- return {ok:true,comingSoon:false,source:{key:source.key,name:source.name,description:source.description},departmentName:context.departmentName,generatedAt:new Date().toISOString(),period:{from:from.slice(0,10),to:toExclusive.slice(0,10),label:formatReportPeriodLabel(from.slice(0,10),new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10)),basisLabel:"Assignment Date Range"},filtersApplied:[],columns:source.columns,rows:rows.slice(offset,offset+pageSize),totalRows:rows.length,page,pageSize};
+ const filtersApplied=[] as {label:string;value:string}[];
+ if(view!=="all")filtersApplied.push({label:"Report View",value:view==="equipment"?"By Equipment":"By Firefighter"});
+ if(selectedMember){const match=(membersResult.data??[]).find((m:any)=>m.member_id===selectedMember);const relation=match?(Array.isArray(match.members)?match.members[0]:match.members):null;filtersApplied.push({label:"Firefighter",value:[relation?.first_name,relation?.last_name].filter(Boolean).join(" ")});}
+ if(equipmentQuery)filtersApplied.push({label:"Equipment / Apparatus",value:filters.equipment_search});
+ return {ok:true,comingSoon:false,source:{key:source.key,name:source.name,description:source.description},departmentName:context.departmentName,generatedAt:new Date().toISOString(),period:{from:from.slice(0,10),to:new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10),label:formatReportPeriodLabel(from.slice(0,10),new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10)),basisLabel:"Assignment Date Range"},filtersApplied,columns:source.columns,rows:rows.slice(offset,offset+pageSize),totalRows:rows.length,page,pageSize};
 }
 
 export async function runReport(
