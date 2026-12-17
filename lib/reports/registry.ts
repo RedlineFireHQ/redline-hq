@@ -947,10 +947,19 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				options: [{ value: "all", label: "All Firefighters" }],
 			},
 			{
-				key: "equipment_search",
+				key: "equipment_label",
 				label: "Equipment / Apparatus",
-				type: "text",
-				placeholder: "Search by apparatus name or equipment number",
+				type: "select",
+				options: [{ value: "all", label: "All Equipment" }],
+			},
+			{
+				key: "report_format",
+				label: "Report Format",
+				type: "select",
+				options: [
+					{ value: "summary", label: "Compact Equipment Summary" },
+					{ value: "detail", label: "Individual Responsibility Detail" },
+				],
 			},
 		],
 		columns: [
