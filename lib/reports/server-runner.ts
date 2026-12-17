@@ -5916,7 +5916,11 @@ function resolveDateRange(request: ReportRunRequest):
 }
 
 async function runAssignmentsReport(request: ReportRunRequest, context: ReportContext, source: ReportSourceConfig, from: string, toExclusive: string): Promise<ReportRunResponse> {
- const {data:groups,error}=await context.supabase.from("responsibility_assignment_groups").select("id,title,start_date,end_date,notes").eq("department_id",context.departmentId).lt("start_date",toExclusive.slice(0,10)).gte("end_date",from.slice(0,10)).order("start_date",{ascending:false});
+ const filters=request.filters??{};
+ const view=filters.report_view||"current";
+ let groupQuery=context.supabase.from("responsibility_assignment_groups").select("id,title,start_date,end_date,notes").eq("department_id",context.departmentId);
+ if(view==="current"){const today=new Date().toISOString().slice(0,10);groupQuery=groupQuery.lte("start_date",today).gte("end_date",today);}else{groupQuery=groupQuery.lt("start_date",toExclusive.slice(0,10)).gte("end_date",from.slice(0,10));}
+ const {data:groups,error}=await groupQuery.order("start_date",{ascending:false});
  if(error)return buildError("QUERY_ERROR","Unable to load assignment records.");
  const ids=(groups??[]).map(g=>g.id);
  const [membersResult,assetsResult]=ids.length?await Promise.all([
@@ -5942,10 +5946,10 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
  rows.sort((a,b)=>view==="equipment"?String(a.equipment??"").localeCompare(String(b.equipment??""))||String(b.start_date??"").localeCompare(String(a.start_date??"")):view==="firefighter"?String(a.firefighter??"").localeCompare(String(b.firefighter??""))||String(b.start_date??"").localeCompare(String(a.start_date??"")):String(b.start_date??"").localeCompare(String(a.start_date??"")));
  const pageSize=request.pageSize===0?Number.MAX_SAFE_INTEGER:Math.max(1,Math.min(Number(request.pageSize)||50,200));const page=Math.max(1,Number(request.page)||1);const offset=(page-1)*pageSize;
  const filtersApplied=[] as {label:string;value:string}[];
- if(view!=="all")filtersApplied.push({label:"Report View",value:view==="equipment"?"By Equipment":"By Firefighter"});
+ if(view!=="current")filtersApplied.push({label:"Report View",value:view==="all"?"All Assignments (Date Range)":view==="equipment"?"By Equipment":"By Firefighter"});
  if(selectedMember){const match=(membersResult.data??[]).find((m:any)=>m.member_id===selectedMember);const relation=match?(Array.isArray(match.members)?match.members[0]:match.members):null;filtersApplied.push({label:"Firefighter",value:[relation?.first_name,relation?.last_name].filter(Boolean).join(" ")});}
  if(equipmentQuery)filtersApplied.push({label:"Equipment / Apparatus",value:filters.equipment_search});
- return {ok:true,comingSoon:false,source:{key:source.key,name:source.name,description:source.description},departmentName:context.departmentName,generatedAt:new Date().toISOString(),period:{from:from.slice(0,10),to:new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10),label:formatReportPeriodLabel(from.slice(0,10),new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10)),basisLabel:"Assignment Date Range"},filtersApplied,columns:source.columns,rows:rows.slice(offset,offset+pageSize),totalRows:rows.length,page,pageSize};
+ return {ok:true,comingSoon:false,source:{key:source.key,name:source.name,description:source.description},departmentName:context.departmentName,generatedAt:new Date().toISOString(),period:{from:view==="current"?new Date().toISOString().slice(0,10):from.slice(0,10),to:view==="current"?new Date().toISOString().slice(0,10):new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10),label:view==="current"?"Current Assignments":formatReportPeriodLabel(from.slice(0,10),new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10)),basisLabel:view==="current"?"Current as of Today":"Assignment Date Range"},filtersApplied,columns:source.columns,rows:rows.slice(offset,offset+pageSize),totalRows:rows.length,page,pageSize};
 }
 
 export async function runReport(
