@@ -5928,10 +5928,8 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
   context.supabase.from("responsibility_assignment_assets").select("group_id,asset_label").eq("department_id",context.departmentId).in("group_id",ids),
  ]):[{data:[],error:null},{data:[],error:null}];
  if(membersResult.error||assetsResult.error)return buildError("QUERY_ERROR","Unable to load assignment details.");
- const filters=request.filters??{};
  const selectedMember=filters.member_id&&filters.member_id!=="all"?filters.member_id:null;
  const equipmentQuery=(filters.equipment_search||"").trim().toLowerCase();
- const view=filters.report_view||"all";
  const search=(request.searchTerm||"").trim().toLowerCase();
  const rows:ReportRow[]=[];
  for(const g of groups??[]){
