@@ -640,7 +640,7 @@ export default function ReportsWorkspace({
 			...drugBoxes.map((item) => ({ value: item.name, label: item.name })),
 		];
 
-		const assignmentEquipmentNames = Array.from(new Set([
+		const assignmentEquipmentNames: string[] = Array.from(new Set<string>([
 			...apparatuses.map((item) => item.name),
 			...pediatricBags.map((item) => item.name),
 			...drugBoxes.map((item) => item.name),
@@ -649,7 +649,7 @@ export default function ReportsWorkspace({
 			...inspectionGasMonitors.map((item) => item.name),
 			...inspectionRopeItems.map((item) => item.name),
 			...inspectionFireHose.map((item) => item.name),
-		]).filter((name) => Boolean(name?.trim())).sort((left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" })));
+		])).filter((name) => typeof name === "string" && name.trim().length > 0).sort((left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" }));
 		const assignmentEquipmentOptions = [
 			{ value: "all", label: "All Equipment" },
 			...assignmentEquipmentNames.map((name) => ({ value: name, label: name })),
