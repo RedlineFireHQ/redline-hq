@@ -6000,7 +6000,7 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
   filtersApplied.push({ label: "Firefighter", value: [relation?.first_name, relation?.last_name].filter(Boolean).join(" ") });
  }
  if (selectedEquipmentIds.size > 0) {
-  const selectedLabels = Array.from(new Set((assetsResult.data ?? []).filter((asset: any) => selectedEquipmentIds.has(String(asset.asset_id))).map((asset: any) => String(asset.asset_label ?? "")).filter(Boolean)));
+  const selectedLabels = Array.from(new Set((assetsResult.data ?? []).filter((asset: any) => selectedEquipmentIds.has(`${asset.asset_type}:${asset.asset_id}`)).map((asset: any) => String(asset.asset_label ?? "")).filter(Boolean)));
   filtersApplied.push({ label: "Selected Equipment", value: selectedLabels.join(", ") || `${selectedEquipmentIds.size} selected item(s)` });
  }
  if (view === "equipment") filtersApplied.push({ label: "Report Format", value: reportFormat === "summary" ? "Compact Equipment Summary" : "Individual Responsibility Detail" });
