@@ -228,6 +228,7 @@ export default function SpecialPermissionsPanel({
 
               <div className="mt-4">
                 {category.inventoryManagement ? (
+                  <>
                   <label className="flex items-center justify-between gap-4 rounded-lg border border-white/10 bg-black/20 px-4 py-3 text-sm text-zinc-200">
                     <span className="min-w-0"><span className="block font-semibold text-white">{category.primary.label}</span><span className="mt-1 block text-xs leading-5 text-neutral-400">{category.primary.description}</span></span>
                     <input type="checkbox" checked={inventoryManagementEnabled} onChange={toggleInventoryManagement} className="h-4 w-4 accent-red-500" />
@@ -239,6 +240,7 @@ export default function SpecialPermissionsPanel({
                         ? `${enabledInventoryStandardCount} of ${availableInventoryStandardKeys.length} normal inventory permissions enabled. Select this to enable all.`
                         : "No normal inventory permissions enabled. Select this to enable add/edit, assignment, inspection, and testing across inventory categories."}
                   </p>
+                  </>
                 ) : renderToggle(category.primary.key, category.primary.label, category.primary.description)}
               </div>
 
