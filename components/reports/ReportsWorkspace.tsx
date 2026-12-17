@@ -1031,11 +1031,18 @@ export default function ReportsWorkspace({
 			return;
 		}
 
+		const reportFilters = { ...filters };
+		if (selectedSource.key === "assignments") {
+			const reportView = reportFilters.report_view ?? "current";
+			if (reportView !== "equipment") reportFilters.equipment_ids = "";
+			if (reportView !== "firefighter") reportFilters.member_id = "all";
+		}
+
 		const payload: ReportRunRequest = {
 			category: selectedSource.key,
 			searchTerm,
 			dateRange,
-			filters,
+			filters: reportFilters,
 			page: 1,
 			pageSize: 0,
 		};
@@ -1257,7 +1264,7 @@ export default function ReportsWorkspace({
 											<FilterInput
 												definition={definition}
 												value={filters[definition.key] ?? ""}
-												onChange={(value) => setFilters((current) => ({ ...current, [definition.key]: value }))}
+												onChange={(value) => setFilters((current) => selectedSource.key === "assignments" && definition.key === "report_view" ? { ...current, report_view: value, equipment_ids: "", member_id: "all" } : { ...current, [definition.key]: value })}
 											/>
 										</div>
 									</div>
