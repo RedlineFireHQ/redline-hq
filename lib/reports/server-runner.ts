@@ -5915,6 +5915,30 @@ function resolveDateRange(request: ReportRunRequest):
 	};
 }
 
+async function runAssignmentsReport(request: ReportRunRequest, context: ReportContext, source: ReportSourceConfig, from: string, toExclusive: string): Promise<ReportRunResponse> {
+ const {data:groups,error}=await context.supabase.from("responsibility_assignment_groups").select("id,title,start_date,end_date,notes").eq("department_id",context.departmentId).lt("start_date",toExclusive.slice(0,10)).gte("end_date",from.slice(0,10)).order("start_date",{ascending:false});
+ if(error)return buildError("QUERY_ERROR","Unable to load assignment records.");
+ const ids=(groups??[]).map(g=>g.id);
+ const [membersResult,assetsResult]=ids.length?await Promise.all([
+  context.supabase.from("responsibility_assignment_members").select("group_id,member_id,members(first_name,last_name)").eq("department_id",context.departmentId).in("group_id",ids),
+  context.supabase.from("responsibility_assignment_assets").select("group_id,asset_label").eq("department_id",context.departmentId).in("group_id",ids),
+ ]):[{data:[],error:null},{data:[],error:null}];
+ if(membersResult.error||assetsResult.error)return buildError("QUERY_ERROR","Unable to load assignment details.");
+ const search=(request.searchTerm||"").trim().toLowerCase();
+ const rows:ReportRow[]=[];
+ for(const g of groups??[]){
+  const ms=(membersResult.data??[]).filter((m:any)=>m.group_id===g.id);
+  const as=(assetsResult.data??[]).filter((a:any)=>a.group_id===g.id);
+  for(const m of ms){const relation=Array.isArray(m.members)?m.members[0]:m.members;const name=[relation?.first_name,relation?.last_name].filter(Boolean).join(" ")||"Unknown Member";
+   for(const a of as){const row:ReportRow={assignment_name:g.title||"Equipment responsibilities",start_date:g.start_date,end_date:g.end_date,firefighter:name,equipment:a.asset_label,notes:g.notes};
+    if(!search||Object.values(row).some(v=>String(v??"").toLowerCase().includes(search)))rows.push(row);
+   }
+  }
+ }
+ const pageSize=request.pageSize===0?Number.MAX_SAFE_INTEGER:Math.max(1,Math.min(Number(request.pageSize)||50,200));const page=Math.max(1,Number(request.page)||1);const offset=(page-1)*pageSize;
+ return {ok:true,comingSoon:false,source:{key:source.key,name:source.name,description:source.description},departmentName:context.departmentName,generatedAt:new Date().toISOString(),period:{from:from.slice(0,10),to:toExclusive.slice(0,10),label:formatReportPeriodLabel(from.slice(0,10),new Date(new Date(toExclusive).getTime()-86400000).toISOString().slice(0,10)),basisLabel:"Assignment Date Range"},filtersApplied:[],columns:source.columns,rows:rows.slice(offset,offset+pageSize),totalRows:rows.length,page,pageSize};
+}
+
 export async function runReport(
 	request: ReportRunRequest,
 	context: ReportContext,
@@ -5962,7 +5986,7 @@ export async function runReport(
 		};
 	}
 
-	if (source.key === "deficiencies") {
+	if (source.key === "assignments") {\n\t\treturn runAssignmentsReport(request, context, source, utcBounds.fromIso, utcBounds.toExclusiveIso);\n\t}\n\n\tif (source.key === "deficiencies") {
 		return runDeficiencyReport(
 			request,
 			context,
