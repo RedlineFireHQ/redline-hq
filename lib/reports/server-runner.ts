@@ -5946,7 +5946,7 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
  const detailRows: ReportRow[] = [];
  for (const group of groups ?? []) {
   const groupMembers = (membersResult.data ?? []).filter((member: any) => member.group_id === group.id && (!selectedMember || member.member_id === selectedMember));
-  const groupAssets = (assetsResult.data ?? []).filter((asset: any) => asset.group_id === group.id && (selectedEquipmentIds.size === 0 || selectedEquipmentIds.has(String(asset.asset_id))));
+  const groupAssets = (assetsResult.data ?? []).filter((asset: any) => asset.group_id === group.id && (selectedEquipmentIds.size === 0 || selectedEquipmentIds.has(`${asset.asset_type}:${asset.asset_id}`)));
   for (const member of groupMembers) {
    const relation = Array.isArray(member.members) ? member.members[0] : member.members;
    const name = [relation?.first_name, relation?.last_name].filter(Boolean).join(" ") || "Unknown Member";
