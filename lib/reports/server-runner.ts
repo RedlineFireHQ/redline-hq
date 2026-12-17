@@ -5986,7 +5986,11 @@ export async function runReport(
 		};
 	}
 
-	if (source.key === "assignments") {\n\t\treturn runAssignmentsReport(request, context, source, utcBounds.fromIso, utcBounds.toExclusiveIso);\n\t}\n\n\tif (source.key === "deficiencies") {
+	if (source.key === "assignments") {
+		return runAssignmentsReport(request, context, source, utcBounds.fromIso, utcBounds.toExclusiveIso);
+	}
+
+	if (source.key === "deficiencies") {
 		return runDeficiencyReport(
 			request,
 			context,
