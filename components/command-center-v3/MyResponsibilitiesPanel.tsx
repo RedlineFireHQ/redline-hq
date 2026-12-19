@@ -63,7 +63,7 @@ export default async function MyResponsibilitiesPanel({ compact = false }: Props
 
   return (
     <section className={compact
-      ? "relative rounded-[18px] border border-white/10 bg-[#111111] px-3.5 py-3 shadow-lg"
+      ? "relative flex max-h-[250px] flex-col overflow-hidden rounded-[18px] border border-white/10 bg-[#111111] px-3.5 py-3 shadow-lg"
       : "relative flex h-[270px] min-h-0 flex-col overflow-hidden rounded-[22px] border border-white/10 bg-[#101010] shadow-[0_20px_60px_rgba(0,0,0,.45)]"}>
       <div className={compact ? "mb-2 flex items-center justify-between gap-2" : "flex items-center justify-between border-b border-white/10 px-5 py-3"}>
         <h2 className={compact ? "text-[13px] font-semibold uppercase tracking-[.12em] text-white" : "text-[16px] font-semibold uppercase tracking-[.12em] text-white"}>
@@ -73,7 +73,7 @@ export default async function MyResponsibilitiesPanel({ compact = false }: Props
           {groups.length} Active
         </span>
       </div>
-      <div className={compact ? "space-y-2" : "min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-5 py-3 pr-3"}>
+      <div className={compact ? "min-h-0 max-h-[165px] space-y-2 overflow-y-auto overscroll-contain pr-1" : "min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-5 py-3 pr-3"}>
         {groups.length === 0 ? (
           <p className="py-2 text-center text-sm text-neutral-400">You have no active assignments at this time.</p>
         ) : groups.map((group) => (
@@ -85,11 +85,11 @@ export default async function MyResponsibilitiesPanel({ compact = false }: Props
           </div>
         ))}
       </div>
-      <Link href="/apparatus/assignments" className={compact
-        ? "mt-2 inline-flex items-center text-[11px] font-semibold text-red-300 hover:text-red-200"
-        : "mx-5 mb-3 mt-auto inline-flex h-8 flex-shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#151515] text-[12px] font-semibold text-white hover:border-red-500/40"}>
-        View all equipment and asset assignments
-      </Link>
+      {!compact && (
+        <Link href="/apparatus/assignments" className="mx-5 mb-3 mt-auto inline-flex h-8 flex-shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#151515] text-[12px] font-semibold text-white hover:border-red-500/40">
+          View all equipment and asset assignments
+        </Link>
+      )}
     </section>
   );
 }
