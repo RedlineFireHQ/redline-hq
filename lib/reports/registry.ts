@@ -925,8 +925,8 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 	},
 	{
 		key: "assignments",
-		name: "Assignments & Responsibilities",
-		description: "See who is responsible for each department asset, or review everything assigned to a firefighter.",
+		name: "Equipment and Asset Assignments",
+		description: "Review equipment and asset assignments by date, equipment, or firefighter.",
 		availability: "available",
 		filters: [
 			{
@@ -952,7 +952,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				type: "select",
 				options: [
 					{ value: "summary", label: "Compact Equipment Summary" },
-					{ value: "detail", label: "Individual Responsibility Detail" },
+					{ value: "detail", label: "Individual Assignment Detail" },
 				],
 			},
 		],
