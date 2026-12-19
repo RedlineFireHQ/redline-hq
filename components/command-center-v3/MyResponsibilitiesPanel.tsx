@@ -67,7 +67,7 @@ export default async function MyResponsibilitiesPanel({ compact = false }: Props
       : "relative flex h-[270px] min-h-0 flex-col overflow-hidden rounded-[22px] border border-white/10 bg-[#101010] shadow-[0_20px_60px_rgba(0,0,0,.45)]"}>
       <div className={compact ? "mb-2 flex items-center justify-between gap-2" : "flex items-center justify-between border-b border-white/10 px-5 py-3"}>
         <h2 className={compact ? "text-[13px] font-semibold uppercase tracking-[.12em] text-white" : "text-[16px] font-semibold uppercase tracking-[.12em] text-white"}>
-          Equipment Coverage
+          My Equipment and Asset Assignments
         </h2>
         <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-red-300">
           {groups.length} Active
@@ -88,7 +88,7 @@ export default async function MyResponsibilitiesPanel({ compact = false }: Props
       <Link href="/apparatus/assignments" className={compact
         ? "mt-2 inline-flex items-center text-[11px] font-semibold text-red-300 hover:text-red-200"
         : "mx-5 mb-3 mt-auto inline-flex h-8 flex-shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#151515] text-[12px] font-semibold text-white hover:border-red-500/40"}>
-        View all assignments
+        View all equipment and asset assignments
       </Link>
     </section>
   );
