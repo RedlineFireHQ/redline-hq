@@ -3,7 +3,7 @@ import type { MiscFireEquipmentApparatusOption } from "@/components/inventory/Mi
 import { getActiveApparatusOptions } from "@/lib/database";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getCurrentMember } from "@/lib/current-member";
-import { hasInventoryPermission } from "@/lib/member-permissions";
+import { hasDepartmentPermission } from "@/lib/member-permissions";
 
 function compareByName(left: string | null | undefined, right: string | null | undefined) {
 	const leftValue = typeof left === "string" ? left.trim() : "";
@@ -36,7 +36,7 @@ export default async function MiscFireEquipmentInventoryPage() {
 	const currentMember = await getCurrentMember(supabase);
 	const departmentId = currentMember?.departmentId ?? null;
 	const canManageMiscFireEquipment = departmentId && currentMember
-		? await hasInventoryPermission(supabase, departmentId, currentMember.role, "inventory_management")
+		? await hasDepartmentPermission(supabase, departmentId, currentMember.role, "misc_fire_equipment_management")
 		: false;
 
 	let departmentName: string | null = null;
