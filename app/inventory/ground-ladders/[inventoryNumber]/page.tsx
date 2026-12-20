@@ -2,7 +2,7 @@ import GroundLadderWorkspace from "@/components/inventory/GroundLadderWorkspace"
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getCurrentMember } from "@/lib/current-member";
 import { loadGroundLadderInventoryData } from "../data";
-import { hasInventoryPermission } from "@/lib/member-permissions";
+import { hasDepartmentPermission } from "@/lib/member-permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ export default async function GroundLadderDetailPage({ params }: GroundLadderDet
 
 	const [data, canManageInventory] = await Promise.all([
 		loadGroundLadderInventoryData(supabase, member.departmentId),
-		hasInventoryPermission(supabase, member.departmentId, member.role, "inventory_management"),
+		hasDepartmentPermission(supabase, member.departmentId, member.role, "ground_ladder_retire_delete"),
 	]);
 
 	return (
