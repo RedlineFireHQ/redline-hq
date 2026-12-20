@@ -904,7 +904,12 @@ export default function TrainingWorkspace({
 
   useEffect(() => {
     function handleOpenAddTrainingEvent() {
-      openModal();
+      if (canManageTraining) {
+        openModal();
+        return;
+      }
+
+      setIsSelfSubmitModalOpen(true);
     }
 
     window.addEventListener("redline-open-add-training-event", handleOpenAddTrainingEvent);
@@ -912,7 +917,7 @@ export default function TrainingWorkspace({
     return () => {
       window.removeEventListener("redline-open-add-training-event", handleOpenAddTrainingEvent);
     };
-  }, [openModal]);
+  }, [canManageTraining, openModal]);
 
   useEffect(() => {
     if (searchParams.get("addTrainingEvent") !== "1") {
