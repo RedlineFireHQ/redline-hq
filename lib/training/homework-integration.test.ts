@@ -140,10 +140,9 @@ test("HW4. Assigned firefighter sees only their own homework", () => {
   assert.equal(m1Outstanding[0]?.row.member_id, "m1");
 });
 
-test("HW5. Firefighter cannot assign homework", () => {
-  assert.equal(canAssignHomework("firefighter"), false);
-  assert.equal(canAssignHomework("officer"), true);
-  assert.equal(canAssignHomework("administrator"), true);
+test("HW5. Homework assignment access depends only on special permission", () => {
+  assert.equal(canAssignHomework(false), false);
+  assert.equal(canAssignHomework(true), true);
 });
 
 test("HW6. Completion submission transitions to pending_review", () => {
