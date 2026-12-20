@@ -2858,6 +2858,20 @@ export default function TrainingWorkspace({
       </div>
 
 
+      <SubmitTrainingModal
+        variant="inline"
+        departmentId={departmentId}
+        currentMemberId={currentMemberId}
+        categories={categories}
+        emsCourseDefinitions={emsCourseDefinitions}
+        onSubmitted={(submission, evidence) => {
+          setOutsideSubmissionRows((current) => [submission, ...current]);
+          if (evidence) {
+            setOutsideEvidenceState((current) => [...current, evidence]);
+          }
+        }}
+      />
+
       {successMessage ? (
         <div className="rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-200">
           {successMessage}
