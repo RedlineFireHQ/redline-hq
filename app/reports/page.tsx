@@ -4,6 +4,7 @@ import { getCurrentMember } from "@/lib/current-member";
 import { canManagePersonnel, hasDepartmentPermission } from "@/lib/member-permissions";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { RED_OAK_FIRE_DEPARTMENT_ID } from "@/lib/red-oak-ems-competency";
+import { LEWIS_TOWNSHIP_FIRE_DEPARTMENT_ID } from "@/lib/lewis-township";
 
 type ReportMemberOption = {
   id: string;
@@ -82,9 +83,10 @@ export default async function ReportsPage() {
   let emsSupplies: Array<{ id: string; name: string; item_category?: string | null; status?: string | null; location?: string | null }> = [];
   let pediatricBags: Array<{ id: string; name: string }> = [];
   let drugBoxes: Array<{ id: string; name: string }> = [];
+  let assignmentEquipment: Array<{ id: string; type: string; name: string; category: string }> = [];
   let initialLookupError: string | null = null;
   if (currentMember?.departmentId) {
-    const [departmentResult, membersResult, categoriesResult, certificationsResult, apparatusResult, inspectionMembersResult, departmentRoleResult, emsEquipmentResult, emsSuppliesResult, fireHoseResult, scbaCylindersResult, scbaPacksResult, gasMonitorsResult, ropeItemsResult, groundLaddersResult, pediatricBagsResult, drugBoxesResult] = await Promise.all([
+    const [departmentResult, membersResult, categoriesResult, certificationsResult, apparatusResult, inspectionMembersResult, departmentRoleResult, emsEquipmentResult, emsSuppliesResult, fireHoseResult, scbaCylindersResult, scbaPacksResult, gasMonitorsResult, ropeItemsResult, groundLaddersResult, pediatricBagsResult, drugBoxesResult, miscEquipmentResult] = await Promise.all([
       supabase
         .from("departments")
         .select("name")
@@ -166,6 +168,7 @@ export default async function ReportsPage() {
         .order("ladder_number", { ascending: true }),
       supabase.from("pediatric_bags").select("id, bag_label, display_name").eq("department_id", currentMember.departmentId).order("bag_label", { ascending: true }),
       supabase.from("drug_boxes").select("id, squad_number, display_name").eq("department_id", currentMember.departmentId).order("squad_number", { ascending: true }),
+      supabase.from("misc_fire_equipment").select("id, equipment_name, asset_number").eq("department_id", currentMember.departmentId).order("equipment_name", { ascending: true }),
     ]);
 
     const lookupErrors = [
@@ -186,6 +189,7 @@ export default async function ReportsPage() {
       { label: "ground ladder inspection items", error: groundLaddersResult.error },
       { label: "pediatric bags", error: pediatricBagsResult.error },
       { label: "drug boxes", error: drugBoxesResult.error },
+      { label: "miscellaneous fire equipment", error: miscEquipmentResult.error },
     ];
     const failedLookup = lookupErrors.find((item) => item.error);
     if (failedLookup) {
@@ -322,6 +326,18 @@ export default async function ReportsPage() {
       }))
       .filter((row) => row.id.length > 0 && row.name.length > 0);
 
+    assignmentEquipment = [
+      ...(apparatusResult.data ?? []).map((row) => ({ id: String(row.id), type: "apparatus", name: String(row.name ?? "Apparatus"), category: "Apparatus" })),
+      ...(pediatricBagsResult.data ?? []).map((row) => ({ id: String(row.id), type: "pediatric_bag", name: String(row.display_name || row.bag_label || "Pediatric bag"), category: "Pediatric bags" })),
+      ...(drugBoxesResult.data ?? []).map((row) => ({ id: String(row.id), type: "drug_box", name: String(row.display_name || row.squad_number || "Drug box"), category: "Drug boxes" })),
+      ...(scbaPacksResult.data ?? []).map((row) => ({ id: String(row.id), type: "scba_pack", name: String(row.pack_number || "SCBA pack"), category: "SCBA packs" })),
+      ...(groundLaddersResult.data ?? []).map((row) => ({ id: String(row.id), type: "ground_ladder", name: String(row.ladder_number || "Ground ladder"), category: "Ground ladders" })),
+      ...(gasMonitorsResult.data ?? []).map((row) => ({ id: String(row.id), type: "gas_monitor", name: String(row.monitor_number || "Gas monitor"), category: "Gas monitors" })),
+      ...(ropeItemsResult.data ?? []).map((row) => ({ id: String(row.id), type: "rope", name: String(row.rope_name || row.rope_identifier || "Rope"), category: "Rope" })),
+      ...(fireHoseResult.data ?? []).map((row) => ({ id: String(row.id), type: "fire_hose", name: String(row.inventory_number || "Fire hose"), category: "Fire hose" })),
+      ...(miscEquipmentResult.data ?? []).map((row) => ({ id: String(row.id), type: "misc_equipment", name: [row.equipment_name, row.asset_number].filter(Boolean).join(" · ") || "Other equipment", category: "Other equipment" })),
+    ].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+
     const inspectionMemberIds = new Set(
       (inspectionMembersResult.data ?? [])
         .map((row) => (typeof row.member_id === "string" ? row.member_id : ""))
@@ -347,6 +363,7 @@ export default async function ReportsPage() {
     <ReportsWorkspace
       isAuthenticated={Boolean(currentMember?.departmentId)}
       isRedOakDepartment={currentMember.departmentId === RED_OAK_FIRE_DEPARTMENT_ID}
+      isLewisTownshipDepartment={currentMember.departmentId === LEWIS_TOWNSHIP_FIRE_DEPARTMENT_ID}
       canViewPhysicals={canViewPhysicals}
       departmentName={departmentName}
       members={members}
@@ -365,6 +382,7 @@ export default async function ReportsPage() {
       emsSupplies={emsSupplies}
       pediatricBags={pediatricBags}
       drugBoxes={drugBoxes}
+      assignmentEquipment={assignmentEquipment}
       initialError={initialLookupError}
     />
   );
