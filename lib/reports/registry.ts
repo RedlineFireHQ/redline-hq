@@ -934,10 +934,19 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 				label: "Report View",
 				type: "select",
 				options: [
-					{ value: "current", label: "Current Assignments" },
-					{ value: "all", label: "All Assignments (Date Range)" },
+					{ value: "all", label: "All Assignments" },
 					{ value: "equipment", label: "By Equipment" },
 					{ value: "firefighter", label: "By Firefighter" },
+				],
+			},
+			{
+				key: "assignment_status",
+				label: "Assignment Status",
+				type: "select",
+				options: [
+					{ value: "all", label: "All Assignments" },
+					{ value: "active", label: "Active Assignments" },
+					{ value: "expired", label: "Expired Assignments" },
 				],
 			},
 			{
