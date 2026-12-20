@@ -1,6 +1,7 @@
 export type ReportCategoryKey =
 	| "red-oak-ems-competency"
 	| "scba-mask-fit"
+	| "ltfr-leave-tracker"
 	| "training"
 	| "iso-ppc"
 	| "meetings"
@@ -14,7 +15,8 @@ export type ReportCategoryKey =
 	| "pre-plans"
 	| "ems"
 	| "inspections"
-	| "activity";
+	| "activity"
+	| "assignments";
 
 export type ReportDatePresetKey =
 	| "all-time"
