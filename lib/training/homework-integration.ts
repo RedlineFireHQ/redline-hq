@@ -1,6 +1,6 @@
 import { parseHours } from "@/lib/readiness/member-readiness";
 
-export type HomeworkRole = "firefighter" | "officer" | "administrator" | string | null | undefined;
+
 
 export type HomeworkAssignmentInput = {
   departmentId: string;
@@ -56,9 +56,8 @@ export type HomeworkMaterialOpenState = {
   audio: boolean;
 };
 
-export function canAssignHomework(role: HomeworkRole) {
-  const normalized = (role ?? "").toString().trim().toLowerCase();
-  return normalized === "administrator" || normalized === "officer";
+export function canAssignHomework(hasTrainingAssignmentPermission: boolean) {
+  return hasTrainingAssignmentPermission === true;
 }
 
 export function buildHomeworkAssignmentInsert(input: HomeworkAssignmentInput) {
