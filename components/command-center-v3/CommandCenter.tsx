@@ -4,7 +4,7 @@ import ReadinessPanel from "./ReadinessPanel";
 import MissionPanel from "./TodaysReadinessPanel";
 import MyReadinessPanel from "./MyReadinessPanel";
 import TrainingPanel from "./TrainingPanel";
-import AlertsPanel from "./AlertsPanel";
+import MyResponsibilitiesPanel from "./MyResponsibilitiesPanel";
 import ApparatusPanel from "./ApparatusPanel";
 import WeatherPanel from "./WeatherPanel";
 import ActivityPanel from "./ActivityPanel";
@@ -55,7 +55,7 @@ export default function CommandCenter() {
               </div>
 
               <div className="col-span-5">
-                <AlertsPanel />
+                <MyResponsibilitiesPanel />
               </div>
 
               {/* ================= THIRD ROW ================= */}
