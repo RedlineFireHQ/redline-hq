@@ -1,5 +1,6 @@
 import { getCurrentMember } from "@/lib/current-member";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { hasInventoryPermission } from "@/lib/member-permissions";
 
 type UploadPayload = {
 	fileName: string;
@@ -31,9 +32,6 @@ type RouteContext = {
 const ALLOWED_LOCATION_TYPES = new Set(["Apparatus", "Station Storage", "Other"]);
 const ALLOWED_STATUS_VALUES = new Set(["Active", "Inactive", "Out of Service"]);
 
-function isElevatedRole(role: unknown): boolean {
-	return role === "administrator" || role === "officer";
-}
 
 function jsonResponse(payload: unknown, status = 200): Response {
 	return new Response(JSON.stringify(payload), {
@@ -235,7 +233,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 			return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
 		}
 
-		if (!isElevatedRole(currentMember.role)) {
+		if (!(await hasInventoryPermission(supabase, currentMember.departmentId, currentMember.role, "inventory_management"))) {
 			return jsonResponse({ ok: false, error: "Forbidden" }, 403);
 		}
 
