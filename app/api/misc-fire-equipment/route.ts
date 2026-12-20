@@ -1,6 +1,6 @@
 import { getCurrentMember } from "@/lib/current-member";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { hasInventoryPermission } from "@/lib/member-permissions";
+import { hasDepartmentPermission } from "@/lib/member-permissions";
 
 type UploadPayload = {
 	fileName: string;
@@ -199,7 +199,7 @@ export async function POST(request: Request) {
 			return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
 		}
 
-		if (!(await hasInventoryPermission(supabase, currentMember.departmentId, currentMember.role, "inventory_management"))) {
+		if (!(await hasDepartmentPermission(supabase, currentMember.departmentId, currentMember.role, "misc_fire_equipment_management"))) {
 			return jsonResponse({ ok: false, error: "Forbidden" }, 403);
 		}
 
