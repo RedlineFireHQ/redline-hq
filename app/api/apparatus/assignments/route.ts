@@ -3,6 +3,7 @@ import {createSupabaseServerClient} from "@/lib/supabase-server";
 import {getCurrentMember} from "@/lib/current-member";
 import {canManageApparatus} from "@/lib/member-permissions";
 import {Resend} from "resend";
+const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]??ch));
 const SOURCES:Record<string,{table:string;label:(r:any)=>string}>={
  apparatus:{table:"apparatus",label:r=>r.name||"Apparatus"},
  pediatric_bag:{table:"pediatric_bags",label:r=>r.display_name||r.bag_label||"Pediatric bag"},
@@ -52,8 +53,12 @@ export async function POST(req:NextRequest){
     const departmentName=departmentResult.data?.name||"Your department";
     const subject="Redline HQ - New equipment responsibility assignment";
     const assetsText=assetRows.map(x=>x.asset_label).join(", ");
-    const results=await Promise.all((recipients??[]).filter(x=>typeof x.email==="string"&&x.email.includes("@")).map(x=>resend.emails.send({from:sender,to:x.email,subject,text:`Hello ${x.first_name},\n\nYou have been assigned responsibility for ${assetsText}.\nDepartment: ${departmentName}\nDates: ${startDate} through ${endDate}\n\nOpen Redline HQ: https://redlinefirehq.com/apparatus/assignments`,html:"<p>Hello "+String(x.first_name||"")+",</p><p>You have been assigned responsibility for <strong>"+assetsText+"</strong>.</p><p>Department: "+departmentName+"<br>Dates: "+startDate+" through "+endDate+"</p><p><a href='https://redlinefirehq.com/apparatus/assignments'>Open Redline HQ</a></p>"},{idempotencyKey:"equipment-assignment-"+group.id+"-"+x.id})));
-    emailStatus=results.every(x=>!x.error&&!!x.data?.id)?"sent":"failed";
+    const validRecipients=(recipients??[]).filter(x=>typeof x.email==="string"&&x.email.includes("@"));
+    if(validRecipients.length===0){emailStatus="failed";}
+    else{
+     const results=await Promise.all(validRecipients.map(x=>resend.emails.send({from:sender,to:x.email,subject,text:`Hello ${x.first_name},\n\nYou have been assigned responsibility for ${assetsText}.\nDepartment: ${departmentName}\nDates: ${startDate} through ${endDate}\n\nOpen Redline HQ: https://redlinefirehq.com/apparatus/assignments`,html:"<p>Hello "+escapeHtml(String(x.first_name||""))+",</p><p>You have been assigned responsibility for <strong>"+escapeHtml(assetsText)+"</strong>.</p><p>Department: "+escapeHtml(departmentName)+"<br>Dates: "+startDate+" through "+endDate+"</p><p><a href='https://redlinefirehq.com/apparatus/assignments'>Open Redline HQ</a></p>"},{idempotencyKey:"equipment-assignment-"+group.id+"-"+x.id})));
+     emailStatus=results.every(x=>!x.error&&!!x.data?.id)?"sent":"failed";
+    }
    }catch{emailStatus="failed";}
   }
  }
