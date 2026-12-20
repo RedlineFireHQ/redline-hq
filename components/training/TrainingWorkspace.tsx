@@ -939,7 +939,7 @@ export default function TrainingWorkspace({
       if (canManageTraining) {
         openModal();
       } else {
-        document.getElementById("submit-training")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        setIsSelfSubmitModalOpen(true);
       }
       router.replace("/training");
     });
