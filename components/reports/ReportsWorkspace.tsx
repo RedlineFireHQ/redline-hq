@@ -22,6 +22,7 @@ import type {
 type ReportsWorkspaceProps = {
 	isAuthenticated: boolean;
 	isRedOakDepartment: boolean;
+	isLewisTownshipDepartment: boolean;
 	canViewPhysicals: boolean;
 	departmentName: string | null;
 	initialError?: string | null;
@@ -62,6 +63,7 @@ type ReportsWorkspaceProps = {
 	}>;
   pediatricBags: Array<{ id: string; name: string }>;
   drugBoxes: Array<{ id: string; name: string }>;
+  assignmentEquipment: Array<{ id: string; type: string; name: string; category: string }>;
 };
 
 type SortDirection = "asc" | "desc";
@@ -104,7 +106,7 @@ function resolveInitialFilterState(source: ReportSourceConfig | null) {
 			initial[filter.key] = "all-inspections";
 			continue;
 		}
-		if (source.key === "inspections" && (filter.key === "bag_label" || filter.key === "squad_number" || filter.key === "item_status")) {
+		if ((source.key === "inspections" || source.key === "ems") && (filter.key === "bag_label" || filter.key === "squad_number" || filter.key === "item_status")) {
 			initial[filter.key] = "all";
 			continue;
 		}
@@ -145,6 +147,12 @@ function getVisibleEmsFilters(source: ReportSourceConfig | null, reportType: str
 		relevantKeys.add("supply_id");
 		relevantKeys.add("supply_status");
 		relevantKeys.add("supply_stock_level");
+	} else if (selectedType.startsWith("pediatric-bag-")) {
+		relevantKeys.add("bag_label");
+		relevantKeys.add("item_status");
+	} else if (selectedType.startsWith("drug-box-")) {
+		relevantKeys.add("squad_number");
+		relevantKeys.add("item_status");
 	} else if (selectedType === "pediatric-bag-complete") {
 		relevantKeys.add("bag_label");
 		relevantKeys.add("item_status");
@@ -229,6 +237,11 @@ function getVisibleInspectionsFilters(source: ReportSourceConfig | null, reportT
 	if (selectedType.startsWith("pediatric-bag-") || selectedType.startsWith("drug-box-")) relevantKeys.add("item_status");
 
 	return source.filters.filter((filter) => relevantKeys.has(filter.key));
+}
+
+function AssignmentEquipmentFilter({ value, onChange, equipment }: { value: string; onChange: (value: string) => void; equipment: Array<{ id: string; type: string; name: string; category: string }> }) {
+ const [search, setSearch] = useState(""); const [openCategories, setOpenCategories] = useState<string[]>([]); const selected = value ? value.split(",").filter(Boolean) : []; const categories = Array.from(new Set(equipment.map((item) => item.category))); const matches = (item: (typeof equipment)[number]) => !search.trim() || [item.name, item.category, item.type].join(" ").toLowerCase().includes(search.trim().toLowerCase()); const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((item) => item !== id).join(",") : [...selected, id].join(","));
+ return <div className="md:col-span-2 xl:col-span-4 rounded-xl border border-white/10 bg-[#0d0d0d] p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold text-white">Select Specific Equipment (Optional)</p><p className="mt-1 text-xs text-zinc-500">Leave everything unselected to include all equipment in the report.</p></div><span className="text-xs text-zinc-400">{selected.length} selected</span></div><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search equipment (e.g. SCBA, 114, hose)..." className="mt-3 w-full rounded-xl border border-white/10 bg-[#121212] px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-red-500/50 focus:outline-none"/><div className="mt-3 max-h-72 space-y-2 overflow-y-auto">{categories.filter((category) => !search.trim() || equipment.some((item) => item.category === category && matches(item))).map((category) => { const items = equipment.filter((item) => item.category === category && matches(item)); const isOpen = openCategories.includes(category); return <div key={category} className="overflow-hidden rounded-lg border border-white/10"><button type="button" onClick={() => setOpenCategories((current) => isOpen ? current.filter((item) => item !== category) : [...current, category])} className="flex w-full items-center justify-between bg-white/[0.03] px-3 py-3 text-left text-sm font-semibold text-zinc-200"><span>{category} <span className="ml-1 text-xs font-normal text-zinc-500">({equipment.filter((item) => item.category === category).length})</span></span><span>{isOpen ? "−" : "+"}</span></button>{isOpen ? <div className="grid gap-1 p-2 sm:grid-cols-2">{items.map((item) => <label key={item.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-zinc-200 hover:bg-white/5"><input type="checkbox" checked={selected.includes(item.type + ':' + item.id)} onChange={() => { toggle(item.type + ':' + item.id); setSearch(""); }} className="h-4 w-4 accent-red-600"/>{item.name}</label>)}</div> : null}</div>; })}{equipment.filter(matches).length === 0 ? <p className="p-2 text-sm text-zinc-500">No matching equipment.</p> : null}</div><div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Currently selected equipment ({selected.length})</p>{selected.length ? <div className="mt-2 flex flex-wrap gap-2">{equipment.filter((item) => selected.includes(item.type + ':' + item.id)).map((item) => <span key={item.id} className="inline-flex items-center gap-2 rounded-full bg-red-500/15 px-3 py-1 text-xs text-red-100">{item.name}<button type="button" aria-label={"Remove "+item.name} onClick={() => toggle(item.type + ':' + item.id)} className="font-bold">×</button></span>)}</div> : <p className="mt-1 text-xs text-zinc-500">All equipment categories will be included.</p>}</div></div>;
 }
 
 function FilterInput({
@@ -492,6 +505,7 @@ function ReportResultsTable({
 export default function ReportsWorkspace({
 	isAuthenticated,
 	isRedOakDepartment,
+	isLewisTownshipDepartment,
 	canViewPhysicals,
 	departmentName,
 	initialError = null,
@@ -511,6 +525,7 @@ export default function ReportsWorkspace({
 	emsSupplies = [],
 	pediatricBags = [],
 	drugBoxes = [],
+	assignmentEquipment = [],
 }: ReportsWorkspaceProps) {
 	const [selectedCategory, setSelectedCategory] = useState<string>("");
 	const [searchTerm, setSearchTerm] = useState("");
@@ -632,9 +647,10 @@ export default function ReportsWorkspace({
 			...drugBoxes.map((item) => ({ value: item.name, label: item.name })),
 		];
 
-		const visibleSources = REPORT_SOURCES.filter((source) => (source.key !== "red-oak-ems-competency" || isRedOakDepartment) && (source.key !== "physicals" || canViewPhysicals));
+
+		const visibleSources = REPORT_SOURCES.filter((source) => (source.key !== "red-oak-ems-competency" || isRedOakDepartment) && (source.key !== "physicals" || canViewPhysicals) && (source.key !== "ltfr-leave-tracker" || isLewisTownshipDepartment));
 		return visibleSources.map((source) => {
-			if (source.key !== "red-oak-ems-competency" && source.key !== "scba-mask-fit" && source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory" && source.key !== "meetings" && source.key !== "physicals") {
+			if (source.key !== "red-oak-ems-competency" && source.key !== "scba-mask-fit" && source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory" && source.key !== "meetings" && source.key !== "physicals" && source.key !== "ltfr-leave-tracker" && source.key !== "assignments") {
 				return source;
 			}
 
@@ -647,6 +663,7 @@ export default function ReportsWorkspace({
 							options: memberOptions,
 						};
 					}
+
 
 					if (source.key === "training" && filter.key === "category_id") {
 						return {
@@ -722,11 +739,11 @@ export default function ReportsWorkspace({
 						};
 					}
 
-					if (source.key === "inspections" && filter.key === "bag_label") {
+					if ((source.key === "inspections" || source.key === "ems") && filter.key === "bag_label") {
 						return { ...filter, type: "select" as const, label: "Pediatric Bag", options: pediatricBagOptions };
 					}
 
-					if (source.key === "inspections" && filter.key === "squad_number") {
+					if ((source.key === "inspections" || source.key === "ems") && filter.key === "squad_number") {
 						return { ...filter, type: "select" as const, label: "Drug Box / Squad", options: drugBoxOptions };
 					}
 
@@ -860,7 +877,7 @@ export default function ReportsWorkspace({
 				}),
 			};
 		});
-	}, [isRedOakDepartment, canViewPhysicals, members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies, pediatricBags, drugBoxes]);
+	}, [isRedOakDepartment, isLewisTownshipDepartment, canViewPhysicals, members, trainingCategories, certifications, apparatuses, apparatusCheckMembers, departmentRoles, inspectionFireHose, inspectionScbaCylinders, inspectionScbaPacks, inspectionGasMonitors, inspectionRopeItems, inspectionGroundLadders, emsEquipment, emsSupplies, pediatricBags, drugBoxes]);
 
 	const selectedSource = useMemo(
 		() => reportSources.find((source) => source.key === selectedCategory) ?? null,
@@ -888,9 +905,18 @@ export default function ReportsWorkspace({
 				return getVisibleInspectionsFilters(selectedSource, inspectionsReportTypeValue);
 			}
 
+			if (selectedSource.key === "assignments") {
+				const view = filters.report_view ?? "current";
+				return selectedSource.filters.filter((filter) =>
+					filter.key === "report_view" ||
+					(view === "firefighter" && filter.key === "member_id") ||
+					(view === "equipment" && filter.key === "report_format")
+				);
+			}
+
 			return selectedSource.filters;
 		},
-		[selectedSource, emsReportTypeValue, apparatusReportTypeValue, inspectionsReportTypeValue],
+		[selectedSource, emsReportTypeValue, apparatusReportTypeValue, inspectionsReportTypeValue, filters.report_view],
 	);
 
 	const sortedRows = useMemo(() => {
@@ -1005,11 +1031,18 @@ export default function ReportsWorkspace({
 			return;
 		}
 
+		const reportFilters = { ...filters };
+		if (selectedSource.key === "assignments") {
+			const reportView = reportFilters.report_view ?? "current";
+			if (reportView !== "equipment") reportFilters.equipment_ids = "";
+			if (reportView !== "firefighter") reportFilters.member_id = "all";
+		}
+
 		const payload: ReportRunRequest = {
 			category: selectedSource.key,
 			searchTerm,
 			dateRange,
-			filters,
+			filters: reportFilters,
 			page: 1,
 			pageSize: 0,
 		};
@@ -1231,13 +1264,14 @@ export default function ReportsWorkspace({
 											<FilterInput
 												definition={definition}
 												value={filters[definition.key] ?? ""}
-												onChange={(value) => setFilters((current) => ({ ...current, [definition.key]: value }))}
+												onChange={(value) => setFilters((current) => selectedSource.key === "assignments" && definition.key === "report_view" ? { ...current, report_view: value, equipment_ids: "", member_id: "all" } : { ...current, [definition.key]: value })}
 											/>
 										</div>
 									</div>
 								);
 							})}
 						</div>
+						{selectedSource.key === "assignments" && filters.report_view === "equipment" ? <div className="mt-3"><AssignmentEquipmentFilter value={filters.equipment_ids ?? ""} onChange={(value) => setFilters((current) => ({ ...current, equipment_ids: value }))} equipment={assignmentEquipment}/></div> : null}
 					</div>
 				) : null}
 
