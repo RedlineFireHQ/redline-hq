@@ -57,7 +57,19 @@ export async function POST(req:NextRequest){
  }
  return NextResponse.json({success:true,id:group.id,emailStatus});
 }
-export async function DELETE(req:NextRequest){
+
+export async function PATCH(req:NextRequest){
+ const db=await createSupabaseServerClient();const member=await getCurrentMember(db);
+ if(!member?.departmentId)return NextResponse.json({error:"Department membership required."},{status:401});
+ if(!(await canManageApparatus(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to archive assignments."},{status:403});
+ const b=await req.json().catch(()=>null);const id=typeof b?.id==="string"?b.id:"";
+ if(!id)return NextResponse.json({error:"Assignment ID required."},{status:400});
+ const {error}=await db.from("responsibility_assignment_groups").update({archived_at:new Date().toISOString(),archived_by:member.id}).eq("id",id).eq("department_id",member.departmentId);
+ if(error)return NextResponse.json({error:"Unable to archive assignment."},{status:500});
+ await db.from("responsibility_assignment_audit").insert({department_id:member.departmentId,group_id:id,action:"archived",actor_member_id:member.id,details:{}});
+ return NextResponse.json({success:true});
+}
+\nexport async function DELETE(req:NextRequest){
  const db=await createSupabaseServerClient();const member=await getCurrentMember(db);
  if(!member?.departmentId)return NextResponse.json({error:"Department membership required."},{status:401});
  if(!(await canManageApparatus(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to manage assignments."},{status:403});
