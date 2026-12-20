@@ -1,0 +1,1 @@
+export const LEWIS_TOWNSHIP_FIRE_DEPARTMENT_ID = "e4c3929f-17a6-42c0-b9fd-e6bf193dce8f";
