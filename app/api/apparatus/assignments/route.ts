@@ -17,7 +17,7 @@ const SOURCES:Record<string,{table:string;label:(r:any)=>string}>={
 export async function POST(req:NextRequest){
  const db=await createSupabaseServerClient();const member=await getCurrentMember(db);
  if(!member?.departmentId)return NextResponse.json({error:"Department membership required."},{status:401});
- if(String(member.role).toLowerCase()!=="administrator")return NextResponse.json({error:"Only department administrators can permanently delete assignments."},{status:403});
+ if(!(await canManageApparatus(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to create assignments."},{status:403});
  const b=await req.json().catch(()=>null);const memberIds:string[]=Array.isArray(b?.memberIds)?Array.from(new Set<string>(b.memberIds.filter((x:unknown):x is string=>typeof x==="string"))):[];const assets: Array<{type:string;id:string}>=Array.isArray(b?.assets)?b.assets:[];
  const startDate=typeof b?.startDate==="string"?b.startDate:"",endDate=typeof b?.endDate==="string"?b.endDate:"";
  if(!memberIds.length||!assets.length||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(startDate)||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(endDate)||endDate<startDate)return NextResponse.json({error:"Select at least one firefighter, one asset, and a valid date range."},{status:400});
@@ -31,6 +31,8 @@ export async function POST(req:NextRequest){
   db.from("responsibility_assignment_assets").insert(assetRows.map(a=>({...a,group_id:group.id,department_id:member.departmentId})))
  ]);
  if(mInsert.error||aInsert.error){await db.from("responsibility_assignment_groups").delete().eq("id",group.id).eq("department_id",member.departmentId);return NextResponse.json({error:"Assignment could not be saved completely. No partial assignment was kept."},{status:500});}
+ const {error:auditCreateError}=await db.from("responsibility_assignment_audit").insert({department_id:member.departmentId,group_id:group.id,action:"created",actor_member_id:member.id,details:{title:typeof b.title==="string"?b.title.trim():"Equipment responsibilities",startDate,endDate,memberIds,assets:assetRows}});
+ if(auditCreateError)console.error("[assignments] Creation audit insert failed",{groupId:group.id,error:auditCreateError.message});
  const notifications=memberIds.map((id:string)=>({department_id:member.departmentId,member_id:id,type:"equipment_assignment",title:"New equipment responsibility assignment",body:"You have been assigned responsibility for "+assetRows.map(x=>x.asset_label).join(", ")+". Dates: "+startDate+" through "+endDate+".",href:"/apparatus/assignments"}));
  const {data:notificationCount,error:notificationError}=await db.rpc("create_responsibility_assignment_notifications",{p_group_id:group.id});
  if(notificationError||notificationCount!==memberIds.length){
@@ -103,6 +105,12 @@ export async function DELETE(req:NextRequest){
  if(!member?.departmentId)return NextResponse.json({error:"Department membership required."},{status:401});
  if(String(member.role).toLowerCase()!=="administrator")return NextResponse.json({error:"Only department administrators can permanently delete assignments."},{status:403});
  const id=req.nextUrl.searchParams.get("id");if(!id)return NextResponse.json({error:"Assignment ID required."},{status:400});
+ const {data:existing,error:readError}=await db.from("responsibility_assignment_groups").select("id,title,start_date,end_date,notes").eq("id",id).eq("department_id",member.departmentId).maybeSingle();
+ if(readError||!existing)return NextResponse.json({error:"Assignment not found."},{status:404});
+ const {data:assignedMembers}=await db.from("responsibility_assignment_members").select("member_id").eq("group_id",id).eq("department_id",member.departmentId);
+ const {data:assignedAssets}=await db.from("responsibility_assignment_assets").select("asset_type,asset_id,asset_label").eq("group_id",id).eq("department_id",member.departmentId);
+ const {error:auditError}=await db.from("responsibility_assignment_audit").insert({department_id:member.departmentId,group_id:null,action:"deleted",actor_member_id:member.id,details:{assignmentId:id,...existing,members:assignedMembers??[],assets:assignedAssets??[]}});
+ if(auditError)return NextResponse.json({error:"Unable to record the deletion audit. Assignment was not deleted."},{status:500});
  const {error}=await db.from("responsibility_assignment_groups").delete().eq("id",id).eq("department_id",member.departmentId);
  if(error)return NextResponse.json({error:"Unable to remove assignment."},{status:500});return NextResponse.json({success:true});
 }
