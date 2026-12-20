@@ -71,6 +71,15 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 		availability: "available",
 		filters: [
 			{
+				key: "report_view",
+				label: "Report View",
+				type: "select",
+				options: [
+					{ value: "summary", label: "Hours Summary" },
+					{ value: "history", label: "Member Training History" },
+				],
+			},
+			{
 				key: "member_id",
 				label: "Member",
 				type: "select",
@@ -172,6 +181,25 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 		],
 	},
 	{
+		key: "ltfr-leave-tracker",
+		name: "LTFR Leave Tracker",
+		description: "Lewis Township Fire and Rescue leave records by member and date range.",
+		availability: "available",
+		filters: [
+			{ key: "member_id", label: "Member", type: "select", options: [{ value: "all", label: "All Personnel" }] },
+		],
+		columns: [
+			{ key: "member_name", label: "Member" },
+			{ key: "leave_type", label: "Leave Type" },
+			{ key: "reason_notes", label: "Reason / Notes" },
+			{ key: "start_date", label: "Start Date" },
+			{ key: "anticipated_return_date", label: "Anticipated Return" },
+			{ key: "actual_return_date", label: "Actual Return" },
+			{ key: "status", label: "Status" },
+			{ key: "days_out", label: "Days Out" },
+		],
+	},
+	{
 		key: "scba-mask-fit",
 		name: "SCBA Mask Fit Test Report",
 		description: "Latest annual fit tests or historical results by firefighter.",
@@ -192,128 +220,6 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 			{ key: "session", label: "Session" },
 			{ key: "due_date", label: "Annual Due Date" },
 			{ key: "status", label: "Status" },
-		],
-	},
-	{
-		key: "deficiencies",
-		name: "Deficiencies",
-		description: "Status, priority, and apparatus-linked deficiency records.",
-		availability: "available",
-		filters: [
-			{
-				key: "status",
-				label: "Status",
-				type: "select",
-				options: [
-					{ value: "all", label: "All Statuses" },
-					{ value: "open", label: "Open" },
-					{ value: "in progress", label: "In Progress" },
-					{ value: "resolved", label: "Resolved" },
-					{ value: "closed", label: "Closed" },
-				],
-			},
-			{
-				key: "priority",
-				label: "Priority",
-				type: "select",
-				options: [
-					{ value: "all", label: "All Priorities" },
-					{ value: "critical", label: "Critical" },
-					{ value: "high", label: "High" },
-					{ value: "medium", label: "Medium" },
-					{ value: "low", label: "Low" },
-					{ value: "informational", label: "Informational" },
-				],
-			},
-		],
-		columns: [
-			{ key: "deficiency_number", label: "Deficiency #" },
-			{ key: "reported_at", label: "Reported" },
-			{ key: "resolved_at", label: "Resolved" },
-			{ key: "status_name", label: "Status" },
-			{ key: "priority_name", label: "Priority" },
-			{ key: "apparatus_name", label: "Apparatus" },
-			{ key: "related_item", label: "Related Item" },
-			{ key: "category_name", label: "Category" },
-			{ key: "reported_by", label: "Reported By" },
-			{ key: "description", label: "Description" },
-		],
-	},
-	{
-		key: "training",
-		name: "Training",
-		description: "Course records, attendance, and training-hour summaries.",
-		availability: "available",
-		filters: [
-			{
-				key: "member_id",
-				label: "Member",
-				type: "select",
-				options: [{ value: "all", label: "All Members" }],
-			},
-			{
-				key: "category_id",
-				label: "Training Category",
-				type: "select",
-				options: [{ value: "all", label: "All Categories" }],
-			},
-		],
-		columns: [
-			{ key: "training_date", label: "Date" },
-			{ key: "member_name", label: "Member" },
-			{ key: "training_name", label: "Training" },
-			{ key: "category_name", label: "Category" },
-			{ key: "hours", label: "Hours" },
-			{ key: "instructor_name", label: "Instructor" },
-			{ key: "training_type", label: "Type" },
-			{ key: "source_type", label: "Source" },
-		],
-	},
-	{
-		key: "personnel",
-		name: "Personnel",
-		description: "Department roster, active status, and role information.",
-		availability: "available",
-		filters: [
-			{
-				key: "status",
-				label: "Status",
-				type: "select",
-				options: [
-					{ value: "all", label: "All Members" },
-					{ value: "active", label: "Active" },
-					{ value: "inactive", label: "Inactive" },
-				],
-			},
-			{
-				key: "role_id",
-				label: "Role",
-				type: "select",
-				options: [{ value: "all", label: "All Roles" }],
-			},
-			{
-				key: "station",
-				label: "Station",
-				type: "select",
-				options: [{ value: "all", label: "All Stations" }],
-			},
-			{
-				key: "shift",
-				label: "Shift",
-				type: "select",
-				options: [{ value: "all", label: "All Shifts" }],
-			},
-		],
-		columns: [
-			{ key: "member_name", label: "Member" },
-			{ key: "role_name", label: "Role" },
-			{ key: "rank", label: "Rank / Position" },
-			{ key: "status", label: "Status" },
-			{ key: "email", label: "Email" },
-			{ key: "phone", label: "Phone" },
-			{ key: "station", label: "Station" },
-			{ key: "shift", label: "Shift" },
-			{ key: "active", label: "Active" },
 		],
 	},
 	{
@@ -1016,7 +922,48 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 			{ key: "overall_status", label: "Overall Status" },
 			{ key: "evaluator", label: "Evaluator" },
 		],
-	}
+	},
+	{
+		key: "assignments",
+		name: "Equipment and Asset Assignments",
+		description: "Review equipment and asset assignments by date, equipment, or firefighter.",
+		availability: "available",
+		filters: [
+			{
+				key: "report_view",
+				label: "Report View",
+				type: "select",
+				options: [
+					{ value: "current", label: "Current Assignments" },
+					{ value: "all", label: "All Assignments (Date Range)" },
+					{ value: "equipment", label: "By Equipment" },
+					{ value: "firefighter", label: "By Firefighter" },
+				],
+			},
+			{
+				key: "member_id",
+				label: "Firefighter",
+				type: "select",
+				options: [{ value: "all", label: "All Firefighters" }],
+			},
+			{
+				key: "report_format",
+				label: "Report Format",
+				type: "select",
+				options: [
+					{ value: "summary", label: "Compact Equipment Summary" },
+					{ value: "detail", label: "Individual Assignment Detail" },
+				],
+			},
+		],
+		columns: [
+			{ key: "start_date", label: "Start Date" },
+			{ key: "end_date", label: "End Date" },
+			{ key: "firefighter", label: "Responsible Firefighter" },
+			{ key: "equipment", label: "Apparatus / Equipment" },
+			{ key: "notes", label: "Notes" },
+		],
+	},
 ];
 
 export function getReportSourceConfig(categoryKey: string) {
