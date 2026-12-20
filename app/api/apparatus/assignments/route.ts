@@ -50,13 +50,7 @@ export async function POST(req:NextRequest){
     const departmentName=departmentResult.data?.name||"Your department";
     const subject="Redline HQ - New equipment responsibility assignment";
     const assetsText=assetRows.map(x=>x.asset_label).join(", ");
-    const results=await Promise.all((recipients??[]).filter(x=>typeof x.email==="string"&&x.email.includes("@")).map(x=>resend.emails.send({from:sender,to:x.email,subject,text:"Hello "+x.first_name+",
-
-You have been assigned responsibility for "+assetsText+".
-Department: "+departmentName+"
-Dates: "+startDate+" through "+endDate+"
-
-Open Redline HQ: https://redlinefirehq.com/apparatus/assignments",html:"<p>Hello "+String(x.first_name||"")+",</p><p>You have been assigned responsibility for <strong>"+assetsText+"</strong>.</p><p>Department: "+departmentName+"<br>Dates: "+startDate+" through "+endDate+"</p><p><a href='https://redlinefirehq.com/apparatus/assignments'>Open Redline HQ</a></p>"},{idempotencyKey:"equipment-assignment-"+group.id+"-"+x.id})));
+    const results=await Promise.all((recipients??[]).filter(x=>typeof x.email==="string"&&x.email.includes("@")).map(x=>resend.emails.send({from:sender,to:x.email,subject,text:`Hello ${x.first_name},\n\nYou have been assigned responsibility for ${assetsText}.\nDepartment: ${departmentName}\nDates: ${startDate} through ${endDate}\n\nOpen Redline HQ: https://redlinefirehq.com/apparatus/assignments`,html:"<p>Hello "+String(x.first_name||"")+",</p><p>You have been assigned responsibility for <strong>"+assetsText+"</strong>.</p><p>Department: "+departmentName+"<br>Dates: "+startDate+" through "+endDate+"</p><p><a href='https://redlinefirehq.com/apparatus/assignments'>Open Redline HQ</a></p>"},{idempotencyKey:"equipment-assignment-"+group.id+"-"+x.id})));
     emailStatus=results.every(x=>!x.error&&!!x.data?.id)?"sent":"failed";
    }catch{emailStatus="failed";}
   }
