@@ -10,9 +10,12 @@ export default async function AssignmentsPage() {
  if(!member?.departmentId) return <PageLayout><p className="text-neutral-300">Select a department to view assignments.</p></PageLayout>;
  const d=member.departmentId;
  const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
- const {data:expired}=await db.from('responsibility_assignment_groups').select('id').eq('department_id',d).is('archived_at',null).lt('end_date',today);
- if(expired?.length){const ids=expired.map(x=>x.id);await db.from('responsibility_assignment_groups').update({archived_at:new Date().toISOString(),archived_by:member.id}).in('id',ids).eq('department_id',d);await db.from('responsibility_assignment_audit').insert(ids.map(group_id=>({department_id:d,group_id,action:'archived',actor_member_id:member.id,details:{reason:'Assignment end date passed'}})));}
- const [people,groups,assets,apparatus,peds,drugs,scba,ladders,monitors,ropes,hoses,misc,permission]=await Promise.all([
+ const permission=await canManageApparatus(db,d,member.role);
+ if(permission){
+  const {data:expired}=await db.from('responsibility_assignment_groups').select('id').eq('department_id',d).is('archived_at',null).lt('end_date',today);
+  if(expired?.length){const ids=expired.map(x=>x.id);await db.from('responsibility_assignment_groups').update({archived_at:new Date().toISOString(),archived_by:member.id}).in('id',ids).eq('department_id',d);await db.from('responsibility_assignment_audit').insert(ids.map(group_id=>({department_id:d,group_id,action:'archived',actor_member_id:member.id,details:{reason:'Assignment end date passed'}})));}
+ }
+ const [people,groups,assets,apparatus,peds,drugs,scba,ladders,monitors,ropes,hoses,misc]=await Promise.all([
   db.from("members").select("id,first_name,last_name").eq("department_id",d).eq("active",true).order("last_name"),
   db.from("responsibility_assignment_groups").select("id,title,start_date,end_date,notes,notify_members,created_at,archived_at").eq("department_id",d).order("start_date",{ascending:false}),
   db.from("responsibility_assignment_assets").select("id,group_id,asset_type,asset_id,asset_label").eq("department_id",d),
@@ -25,7 +28,6 @@ export default async function AssignmentsPage() {
   db.from("rope_items").select("id,rope_name,rope_identifier").eq("department_id",d).order("rope_name"),
   db.from("fire_hose").select("id,inventory_number,hose_size,hose_length").eq("department_id",d).order("inventory_number"),
   db.from("misc_fire_equipment").select("id,equipment_name,asset_number").eq("department_id",d).order("equipment_name"),
-  canManageApparatus(db,d,member.role)
  ]);
  const members=(people.data??[]).map(x=>({id:x.id,name:[x.first_name,x.last_name].filter(Boolean).join(" ")||"Unnamed member"}));
  const catalog=[
