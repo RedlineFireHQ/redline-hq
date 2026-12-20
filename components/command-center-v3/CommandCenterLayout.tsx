@@ -2,7 +2,7 @@ import ReadinessPanel from "./ReadinessPanel";
 import MissionPanel from "./TodaysReadinessPanel";
 import MyReadinessPanel from "./MyReadinessPanel";
 import TrainingPanel from "./TrainingPanel";
-import AlertsPanel from "./AlertsPanel";
+import MyResponsibilitiesPanel from "./MyResponsibilitiesPanel";
 import ApparatusPanel from "./ApparatusPanel";
 import WeatherPanel from "./WeatherPanel";
 
@@ -27,7 +27,7 @@ export default function CommandCenterLayout() {
         </div>
 
         <div className="col-span-5">
-          <AlertsPanel />
+          <MyResponsibilitiesPanel />
         </div>
 
         <div className="col-start-5 col-span-3 -translate-y-[258px]">
