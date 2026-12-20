@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {createSupabaseServerClient} from "@/lib/supabase-server";
 import {getCurrentMember} from "@/lib/current-member";
 import {canManageApparatus} from "@/lib/member-permissions";
+import {Resend} from "resend";
 const SOURCES:Record<string,{table:string;label:(r:any)=>string}>={
  apparatus:{table:"apparatus",label:r=>r.name||"Apparatus"},
  pediatric_bag:{table:"pediatric_bags",label:r=>r.display_name||r.bag_label||"Pediatric bag"},
@@ -23,15 +24,35 @@ export async function POST(req:NextRequest){
  const {data:validMembers,error:memberError}=await db.from("members").select("id").eq("department_id",member.departmentId).eq("active",true).in("id",memberIds);
  if(memberError||validMembers?.length!==memberIds.length)return NextResponse.json({error:"One or more selected firefighters are not active in this department."},{status:400});
  const assetRows: Array<{asset_type:string;asset_id:string;asset_label:string}>=[];for(const a of assets){const source=SOURCES[a?.type];if(!source||typeof a?.id!=="string")return NextResponse.json({error:"An equipment selection is invalid."},{status:400});const {data,error}=await db.from(source.table).select("*").eq("id",a.id).eq("department_id",member.departmentId).maybeSingle();if(error||!data)return NextResponse.json({error:"One or more selected assets could not be found in this department."},{status:400});assetRows.push({asset_type:a.type,asset_id:a.id,asset_label:source.label(data)||source.table});}
- const {data:group,error:groupError}=await db.from("responsibility_assignment_groups").insert({department_id:member.departmentId,title:typeof b.title==="string"&&b.title.trim()?b.title.trim():"Equipment responsibilities",start_date:startDate,end_date:endDate,notes:typeof b.notes==="string"?b.notes.trim()||null:null,notify_members:b.notifyMembers!==false,created_by:member.id}).select("id").single();
+ const {data:group,error:groupError}=await db.from("responsibility_assignment_groups").insert({department_id:member.departmentId,title:typeof b.title==="string"&&b.title.trim()?b.title.trim():"Equipment responsibilities",start_date:startDate,end_date:endDate,notes:typeof b.notes==="string"?b.notes.trim()||null:null,notify_members:true,created_by:member.id}).select("id").single();
  if(groupError||!group)return NextResponse.json({error:"Unable to create assignment group."},{status:500});
  const [mInsert,aInsert]=await Promise.all([
   db.from("responsibility_assignment_members").insert(memberIds.map((id:string)=>({group_id:group.id,department_id:member.departmentId,member_id:id}))),
   db.from("responsibility_assignment_assets").insert(assetRows.map(a=>({...a,group_id:group.id,department_id:member.departmentId})))
  ]);
  if(mInsert.error||aInsert.error){await db.from("responsibility_assignment_groups").delete().eq("id",group.id).eq("department_id",member.departmentId);return NextResponse.json({error:"Assignment could not be saved completely. No partial assignment was kept."},{status:500});}
- if(b.notifyMembers!==false){const notifications=memberIds.map((id:string)=>({department_id:member.departmentId,member_id:id,type:"equipment_assignment",title:"New equipment responsibility assignment",body:"You have been assigned responsibility for "+assetRows.map(x=>x.asset_label).join(", ")+". Dates: "+startDate+" through "+endDate+".",href:"/apparatus/assignments"}));await db.from("notifications").insert(notifications);}
- return NextResponse.json({success:true,id:group.id});
+ const notifications=memberIds.map((id:string)=>({department_id:member.departmentId,member_id:id,type:"equipment_assignment",title:"New equipment responsibility assignment",body:"You have been assigned responsibility for "+assetRows.map(x=>x.asset_label).join(", ")+". Dates: "+startDate+" through "+endDate+".",href:"/apparatus/assignments"}));
+ const {error:notificationError}=await db.from("notifications").insert(notifications);
+ if(notificationError){return NextResponse.json({success:true,id:group.id,warning:"Assignment saved, but in-app notifications could not be created."});}
+ let emailStatus:"not_requested"|"sent"|"not_configured"|"failed"="not_requested";
+ if(b.sendEmail===true){
+  const sender=process.env.DEMO_REQUEST_SENDER;const apiKey=process.env.RESEND_API_KEY;
+  if(!sender||!apiKey){emailStatus="not_configured";}
+  else{
+   try{
+    const resend=new Resend(apiKey);
+    const {data:recipients,error:recipientError}=await db.from("members").select("id,first_name,last_name,email").eq("department_id",member.departmentId).eq("active",true).in("id",memberIds);
+    if(recipientError)throw recipientError;
+    const departmentResult=await db.from("departments").select("name").eq("id",member.departmentId).single();
+    const departmentName=departmentResult.data?.name||"Your department";
+    const subject="Redline HQ - New equipment responsibility assignment";
+    const assetsText=assetRows.map(x=>x.asset_label).join(", ");
+    const results=await Promise.all((recipients??[]).filter(x=>typeof x.email==="string"&&x.email.includes("@")).map(x=>resend.emails.send({from:sender,to:x.email,subject,text:"Hello "+x.first_name+",\n\nYou have been assigned responsibility for "+assetsText+".\nDepartment: "+departmentName+"\nDates: "+startDate+" through "+endDate+"\n\nOpen Redline HQ: https://redlinefirehq.com/apparatus/assignments",html:"<p>Hello "+String(x.first_name||"")+",</p><p>You have been assigned responsibility for <strong>"+assetsText+"</strong>.</p><p>Department: "+departmentName+"<br>Dates: "+startDate+" through "+endDate+"</p><p><a href='https://redlinefirehq.com/apparatus/assignments'>Open Redline HQ</a></p>"},{idempotencyKey:"equipment-assignment-"+group.id+"-"+x.id})));
+    emailStatus=results.every(x=>!x.error&&!!x.data?.id)?"sent":"failed";
+   }catch{emailStatus="failed";}
+  }
+ }
+ return NextResponse.json({success:true,id:group.id,emailStatus});
 }
 export async function DELETE(req:NextRequest){
  const db=await createSupabaseServerClient();const member=await getCurrentMember(db);
