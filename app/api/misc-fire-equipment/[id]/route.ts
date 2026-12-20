@@ -373,7 +373,7 @@ export async function DELETE(_: Request, context: RouteContext) {
 			return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
 		}
 
-		if (!isElevatedRole(currentMember.role)) {
+		if (!(await hasDepartmentPermission(supabase, currentMember.departmentId, currentMember.role, "misc_fire_equipment_retire_delete"))) {
 			return jsonResponse({ ok: false, error: "Forbidden" }, 403);
 		}
 
