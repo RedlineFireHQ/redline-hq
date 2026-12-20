@@ -213,6 +213,7 @@ export default async function ApparatusPage() {
               >
                 Pump Test History
               </Link>
+              <Link href="/apparatus/assignments" className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.08]">Equipment and Asset Assignments</Link>
               <Link
                 href="/apparatus/archived"
                 className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.08]"
