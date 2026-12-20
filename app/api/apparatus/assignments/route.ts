@@ -17,7 +17,7 @@ const SOURCES:Record<string,{table:string;label:(r:any)=>string}>={
 export async function POST(req:NextRequest){
  const db=await createSupabaseServerClient();const member=await getCurrentMember(db);
  if(!member?.departmentId)return NextResponse.json({error:"Department membership required."},{status:401});
- if(!(await canManageApparatus(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to manage assignments."},{status:403});
+ if(String(member.role).toLowerCase()!=="administrator")return NextResponse.json({error:"Only department administrators can permanently delete assignments."},{status:403});
  const b=await req.json().catch(()=>null);const memberIds:string[]=Array.isArray(b?.memberIds)?Array.from(new Set<string>(b.memberIds.filter((x:unknown):x is string=>typeof x==="string"))):[];const assets: Array<{type:string;id:string}>=Array.isArray(b?.assets)?b.assets:[];
  const startDate=typeof b?.startDate==="string"?b.startDate:"",endDate=typeof b?.endDate==="string"?b.endDate:"";
  if(!memberIds.length||!assets.length||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(startDate)||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(endDate)||endDate<startDate)return NextResponse.json({error:"Select at least one firefighter, one asset, and a valid date range."},{status:400});
