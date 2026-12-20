@@ -3,7 +3,6 @@ import {createSupabaseServerClient} from "@/lib/supabase-server";
 import {getCurrentMember} from "@/lib/current-member";
 import {canManageApparatus} from "@/lib/member-permissions";
 import {Resend} from "resend";
-import {createSupabaseAdminClient} from "@/lib/supabase-admin";
 const SOURCES:Record<string,{table:string;label:(r:any)=>string}>={
  apparatus:{table:"apparatus",label:r=>r.name||"Apparatus"},
  pediatric_bag:{table:"pediatric_bags",label:r=>r.display_name||r.bag_label||"Pediatric bag"},
@@ -33,9 +32,11 @@ export async function POST(req:NextRequest){
  ]);
  if(mInsert.error||aInsert.error){await db.from("responsibility_assignment_groups").delete().eq("id",group.id).eq("department_id",member.departmentId);return NextResponse.json({error:"Assignment could not be saved completely. No partial assignment was kept."},{status:500});}
  const notifications=memberIds.map((id:string)=>({department_id:member.departmentId,member_id:id,type:"equipment_assignment",title:"New equipment responsibility assignment",body:"You have been assigned responsibility for "+assetRows.map(x=>x.asset_label).join(", ")+". Dates: "+startDate+" through "+endDate+".",href:"/apparatus/assignments"}));
- const adminDb=createSupabaseAdminClient();
- const {error:notificationError}=await adminDb.from("notifications").insert(notifications);
- if(notificationError){return NextResponse.json({success:true,id:group.id,warning:"Assignment saved, but in-app notifications could not be created."});}
+ const {data:notificationCount,error:notificationError}=await db.rpc("create_responsibility_assignment_notifications",{p_group_id:group.id});
+ if(notificationError||notificationCount!==memberIds.length){
+  console.error("[assignments] In-app notification creation failed", {groupId:group.id,expected:memberIds.length,created:notificationCount??null,error:notificationError?.message??null});
+  return NextResponse.json({success:true,id:group.id,notificationWarning:"Assignment saved, but in-app notifications could not be created. Please contact an administrator before relying on this assignment."});
+ }
  let emailStatus:"not_requested"|"sent"|"not_configured"|"failed"="not_requested";
  if(b.sendEmail===true){
   const sender=process.env.DEMO_REQUEST_SENDER;const apiKey=process.env.RESEND_API_KEY;
