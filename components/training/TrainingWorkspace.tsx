@@ -547,6 +547,7 @@ export default function TrainingWorkspace({
   const [assignmentMemberRows, setAssignmentMemberRows] = useState(assignmentMembers);
   const [assignmentEvidenceState, setAssignmentEvidenceState] = useState(assignmentEvidenceRows);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSelfSubmitModalOpen, setIsSelfSubmitModalOpen] = useState(false);
   const [facilityOptions, setFacilityOptions] = useState<IsoTrainingFacilityOption[]>(facilities);
   const [isHomeworkModalOpen, setIsHomeworkModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -2733,6 +2734,17 @@ export default function TrainingWorkspace({
           <p className="mt-2 max-w-3xl text-neutral-400">
             Complete your assigned training and submit self-reported training for officer/administrator review.
           </p>
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => setIsSelfSubmitModalOpen(true)}
+              disabled={activeCategories.length === 0}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/50 bg-red-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              Submit Training
+            </button>
+          </div>
         </div>
 
         {departmentSummary}
@@ -2746,7 +2758,9 @@ export default function TrainingWorkspace({
         ) : null}
 
         <SubmitTrainingModal
-          variant="inline"
+          variant="modal"
+          open={isSelfSubmitModalOpen}
+          onClose={() => setIsSelfSubmitModalOpen(false)}
           departmentId={departmentId}
           currentMemberId={currentMemberId}
           categories={categories}
