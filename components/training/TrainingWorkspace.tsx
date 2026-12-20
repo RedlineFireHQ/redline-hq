@@ -547,6 +547,7 @@ export default function TrainingWorkspace({
   const [assignmentMemberRows, setAssignmentMemberRows] = useState(assignmentMembers);
   const [assignmentEvidenceState, setAssignmentEvidenceState] = useState(assignmentEvidenceRows);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSelfSubmitModalOpen, setIsSelfSubmitModalOpen] = useState(false);
   const [facilityOptions, setFacilityOptions] = useState<IsoTrainingFacilityOption[]>(facilities);
   const [isHomeworkModalOpen, setIsHomeworkModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -903,7 +904,11 @@ export default function TrainingWorkspace({
 
   useEffect(() => {
     function handleOpenAddTrainingEvent() {
-      openModal();
+      if (canManageTraining) {
+        openModal();
+        return;
+      }
+      setIsSelfSubmitModalOpen(true);
     }
 
     window.addEventListener("redline-open-add-training-event", handleOpenAddTrainingEvent);
@@ -911,7 +916,7 @@ export default function TrainingWorkspace({
     return () => {
       window.removeEventListener("redline-open-add-training-event", handleOpenAddTrainingEvent);
     };
-  }, [openModal]);
+  }, [canManageTraining, openModal]);
 
   useEffect(() => {
     if (searchParams.get("addTrainingEvent") !== "1") {
@@ -933,7 +938,7 @@ export default function TrainingWorkspace({
       if (canManageTraining) {
         openModal();
       } else {
-        document.getElementById("submit-training")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        setIsSelfSubmitModalOpen(true);
       }
       router.replace("/training");
     });
@@ -2720,19 +2725,28 @@ export default function TrainingWorkspace({
   if (!hasManagementCapabilities) {
     return (
       <div className="space-y-6 pb-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-red-500">
-            Training
-          </p>
-          <h1
-          className="mt-2 text-[2.25rem] font-[700] leading-none tracking-[-0.06em] text-white"
-          style={{ fontFamily: '"Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif' }}
-          >
-            My Training
-          </h1>
-          <p className="mt-2 max-w-3xl text-neutral-400">
-            Complete your assigned training and submit self-reported training for officer/administrator review.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-red-500">
+              Training
+            </p>
+            <h1
+            className="mt-2 text-[2.25rem] font-[700] leading-none tracking-[-0.06em] text-white"
+            style={{ fontFamily: '"Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif' }}
+            >
+              My Training
+            </h1>
+            <p className="mt-2 max-w-3xl text-neutral-400">
+              Complete your assigned training and submit self-reported training for officer/administrator review.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setIsSelfSubmitModalOpen(true)} disabled={activeCategories.length === 0}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/50 bg-red-500/10 px-4 py-2.5 text-sm font-semibold text-red-100 transition hover:border-red-400 hover:bg-red-500/20 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/[0.04] disabled:text-neutral-400">
+              <Plus className="h-4 w-4" />
+              Add Training
+            </button>
+          </div>
         </div>
 
         {departmentSummary}
@@ -2746,7 +2760,9 @@ export default function TrainingWorkspace({
         ) : null}
 
         <SubmitTrainingModal
-          variant="inline"
+          variant="modal"
+          open={isSelfSubmitModalOpen}
+          onClose={() => setIsSelfSubmitModalOpen(false)}
           departmentId={departmentId}
           currentMemberId={currentMemberId}
           categories={categories}

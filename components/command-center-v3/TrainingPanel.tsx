@@ -462,7 +462,7 @@ export default function TrainingPanel() {
           <button
             type="button"
             onClick={() => {
-              window.dispatchEvent(new Event("redline-open-add-training-event"));
+              window.location.assign("/training?submitTraining=1");
             }}
             className="group inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#3A3A3A] bg-[#131313] px-4 text-[13px] font-semibold text-white transition-all duration-300 hover:border-[#5A5A5A] hover:bg-[#171717] hover:shadow-[0_0_0_1px_rgba(239,43,45,0.25)]"
           >
