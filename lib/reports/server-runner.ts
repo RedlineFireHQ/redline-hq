@@ -5917,22 +5917,24 @@ function resolveDateRange(request: ReportRunRequest):
 
 async function runAssignmentsReport(request: ReportRunRequest, context: ReportContext, source: ReportSourceConfig, from: string, toExclusive: string): Promise<ReportRunResponse> {
  const filters = request.filters ?? {};
- const view = filters.report_view || "current";
+ const view = filters.report_view || "all";
+ const statusFilter = filters.assignment_status || "all";
  const selectedMember = filters.member_id && filters.member_id !== "all" ? filters.member_id : null;
  const selectedEquipmentIds = new Set((filters.equipment_ids || "").split(",").filter(Boolean));
  const reportFormat = filters.report_format === "detail" ? "detail" : "summary";
  const search = (request.searchTerm || "").trim().toLowerCase();
+ const todayParts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+ const part = (type: string) => todayParts.find((item) => item.type === type)?.value ?? "";
+ const today = `${part("year")}-${part("month")}-${part("day")}`;
 
  let groupQuery = context.supabase
   .from("responsibility_assignment_groups")
   .select("id,title,start_date,end_date,notes")
-  .eq("department_id", context.departmentId);
- if (view === "current") {
-  const today = new Date().toISOString().slice(0, 10);
-  groupQuery = groupQuery.lte("start_date", today).gte("end_date", today);
- } else {
-  groupQuery = groupQuery.lt("start_date", toExclusive.slice(0, 10)).gte("end_date", from.slice(0, 10));
- }
+  .eq("department_id", context.departmentId)
+  .lt("start_date", toExclusive.slice(0, 10))
+  .gte("end_date", from.slice(0, 10));
+ if (statusFilter === "active") groupQuery = groupQuery.gte("end_date", today);
+ if (statusFilter === "expired") groupQuery = groupQuery.lt("end_date", today);
  const { data: groups, error } = await groupQuery.order("start_date", { ascending: false });
  if (error) return buildError("QUERY_ERROR", "Unable to load assignment records.");
 
@@ -5945,13 +5947,14 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
 
  const detailRows: ReportRow[] = [];
  for (const group of groups ?? []) {
+  const status = group.start_date > today ? "Upcoming" : group.end_date < today ? "Expired" : "Active";
   const groupMembers = (membersResult.data ?? []).filter((member: any) => member.group_id === group.id && (!selectedMember || member.member_id === selectedMember));
   const groupAssets = (assetsResult.data ?? []).filter((asset: any) => asset.group_id === group.id && (selectedEquipmentIds.size === 0 || selectedEquipmentIds.has(`${asset.asset_type}:${asset.asset_id}`)));
   for (const member of groupMembers) {
    const relation = Array.isArray(member.members) ? member.members[0] : member.members;
    const name = [relation?.first_name, relation?.last_name].filter(Boolean).join(" ") || "Unknown Member";
    for (const asset of groupAssets) {
-    const row: ReportRow = { start_date: group.start_date, end_date: group.end_date, firefighter: name, equipment: asset.asset_label, notes: group.notes };
+    const row: ReportRow = { start_date: group.start_date, end_date: group.end_date, status, firefighter: name, equipment: asset.asset_label, notes: group.notes };
     if (!search || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(search))) detailRows.push(row);
    }
   }
@@ -5966,18 +5969,19 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
  let rows = detailRows;
  let columns = source.columns;
  if (view === "equipment" && reportFormat === "summary") {
-  const grouped = new Map<string, { start_date: string | null; end_date: string | null; equipment: string | null; notes: string | null; people: Set<string> }>();
+  const grouped = new Map<string, { start_date: string | null; end_date: string | null; status: string | null; equipment: string | null; notes: string | null; people: Set<string> }>();
   for (const row of detailRows) {
-   const key = [row.equipment, row.start_date, row.end_date, row.notes].map((value) => String(value ?? "")).join("|");
-   const group = grouped.get(key) ?? { start_date: row.start_date == null ? null : String(row.start_date), end_date: row.end_date == null ? null : String(row.end_date), equipment: row.equipment == null ? null : String(row.equipment), notes: row.notes == null ? null : String(row.notes), people: new Set<string>() };
+   const key = [row.equipment, row.start_date, row.end_date, row.status, row.notes].map((value) => String(value ?? "")).join("|");
+   const group = grouped.get(key) ?? { start_date: row.start_date == null ? null : String(row.start_date), end_date: row.end_date == null ? null : String(row.end_date), status: row.status == null ? null : String(row.status), equipment: row.equipment == null ? null : String(row.equipment), notes: row.notes == null ? null : String(row.notes), people: new Set<string>() };
    group.people.add(String(row.firefighter ?? "Unknown Member"));
    grouped.set(key, group);
   }
   rows = Array.from(grouped.values()).map((group) => ({
-   start_date: group.start_date,
-   end_date: group.end_date,
    equipment: group.equipment,
    responsible_firefighters: Array.from(group.people).sort((left, right) => left.localeCompare(right)).join(", "),
+   start_date: group.start_date,
+   end_date: group.end_date,
+   status: group.status,
    notes: group.notes,
   }));
   columns = [
@@ -5985,6 +5989,7 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
    { key: "responsible_firefighters", label: "Responsible Firefighters" },
    { key: "start_date", label: "Start Date" },
    { key: "end_date", label: "End Date" },
+   { key: "status", label: "Status" },
    { key: "notes", label: "Notes" },
   ];
  }
@@ -5993,7 +5998,8 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
  const page = Math.max(1, Number(request.page) || 1);
  const offset = (page - 1) * pageSize;
  const filtersApplied: { label: string; value: string }[] = [];
- if (view !== "current") filtersApplied.push({ label: "Report View", value: view === "all" ? "All Assignments (Date Range)" : view === "equipment" ? "By Equipment" : "By Firefighter" });
+ if (view !== "all") filtersApplied.push({ label: "Report View", value: view === "equipment" ? "By Equipment" : "By Firefighter" });
+ if (statusFilter !== "all") filtersApplied.push({ label: "Assignment Status", value: statusFilter === "active" ? "Active Assignments (including upcoming)" : "Expired Assignments" });
  if (selectedMember) {
   const match = (membersResult.data ?? []).find((member: any) => member.member_id === selectedMember);
   const relation = match ? (Array.isArray(match.members) ? match.members[0] : match.members) : null;
@@ -6005,7 +6011,6 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
  }
  if (view === "equipment") filtersApplied.push({ label: "Report Format", value: reportFormat === "summary" ? "Compact Equipment Summary" : "Individual Responsibility Detail" });
 
- const today = new Date().toISOString().slice(0, 10);
  const periodEnd = new Date(new Date(toExclusive).getTime() - 86400000).toISOString().slice(0, 10);
  return {
   ok: true,
@@ -6014,10 +6019,10 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
   departmentName: context.departmentName,
   generatedAt: new Date().toISOString(),
   period: {
-   from: view === "current" ? today : from.slice(0, 10),
-   to: view === "current" ? today : periodEnd,
-   label: view === "current" ? "Current Assignments" : formatReportPeriodLabel(from.slice(0, 10), periodEnd),
-   basisLabel: view === "current" ? "Current as of Today" : "Assignment Date Range",
+   from: from.slice(0, 10),
+   to: periodEnd,
+   label: formatReportPeriodLabel(from.slice(0, 10), periodEnd),
+   basisLabel: "Assignment Date Range",
   },
   filtersApplied,
   columns,
@@ -6027,7 +6032,6 @@ async function runAssignmentsReport(request: ReportRunRequest, context: ReportCo
   pageSize,
  };
 }
-
 export async function runReport(
 	request: ReportRunRequest,
 	context: ReportContext,
