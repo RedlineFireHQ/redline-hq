@@ -1,7 +1,7 @@
 import InventoryCategoryWorkspace from "@/components/inventory/InventoryCategoryWorkspace";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getCurrentMember } from "@/lib/current-member";
-import { hasDepartmentPermission } from "@/lib/member-permissions";
+import { hasInventoryPermission } from "@/lib/member-permissions";
 
 const quickActions = [
 	{ label: "+ Add Hose", tone: "primary" as const },
@@ -99,11 +99,11 @@ export default async function FireHoseInventoryPage() {
 	const currentMember = await getCurrentMember(supabase);
 	const departmentId = currentMember?.departmentId ?? null;
 	const canManageInventory = departmentId
-		? await hasDepartmentPermission(
+		? await hasInventoryPermission(
 			supabase,
 			departmentId,
 			currentMember?.role,
-			"inventory_management",
+			"fire_hose_management",
 		)
 		: false;
 	const canDeleteHose = currentMember?.role === "administrator";
