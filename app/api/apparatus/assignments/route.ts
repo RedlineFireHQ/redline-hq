@@ -32,7 +32,7 @@ export async function POST(req:NextRequest){
  ]);
  if(mInsert.error||aInsert.error){await db.from("responsibility_assignment_groups").delete().eq("id",group.id).eq("department_id",member.departmentId);return NextResponse.json({error:"Assignment could not be saved completely. No partial assignment was kept."},{status:500});}
  const {error:auditCreateError}=await db.from("responsibility_assignment_audit").insert({department_id:member.departmentId,group_id:group.id,action:"created",actor_member_id:member.id,details:{title:typeof b.title==="string"?b.title.trim():"Equipment responsibilities",startDate,endDate,memberIds,assets:assetRows}});
- if(auditCreateError)console.error("[assignments] Creation audit insert failed",{groupId:group.id,error:auditCreateError.message});
+ if(auditCreateError){await db.from("responsibility_assignment_groups").delete().eq("id",group.id).eq("department_id",member.departmentId);return NextResponse.json({error:"Unable to record assignment history. The assignment was not kept."},{status:500});}
  const notifications=memberIds.map((id:string)=>({department_id:member.departmentId,member_id:id,type:"equipment_assignment",title:"New equipment responsibility assignment",body:"You have been assigned responsibility for "+assetRows.map(x=>x.asset_label).join(", ")+". Dates: "+startDate+" through "+endDate+".",href:"/apparatus/assignments"}));
  const {data:notificationCount,error:notificationError}=await db.rpc("create_responsibility_assignment_notifications",{p_group_id:group.id});
  if(notificationError||notificationCount!==memberIds.length){
@@ -84,7 +84,8 @@ export async function PUT(req:NextRequest){
  if(md||ad)return NextResponse.json({error:"Unable to replace assignment links."},{status:500});
  const [mi,ai]=await Promise.all([db.from("responsibility_assignment_members").insert(memberIds.map(member_id=>({group_id:id,department_id:member.departmentId,member_id}))),db.from("responsibility_assignment_assets").insert(rows.map(a=>({...a,group_id:id,department_id:member.departmentId})))]);
  if(mi.error||ai.error)return NextResponse.json({error:"Unable to save all assignment changes."},{status:500});
- await db.from("responsibility_assignment_audit").insert({department_id:member.departmentId,group_id:id,action:"edited",actor_member_id:member.id,details:{title:b.title,startDate,endDate,memberIds,assets}});
+ const {error:auditError}=await db.from("responsibility_assignment_audit").insert({department_id:member.departmentId,group_id:id,action:"edited",actor_member_id:member.id,details:{title:b.title,startDate,endDate,memberIds,assets:rows}});
+ if(auditError)return NextResponse.json({success:true,auditWarning:"Assignment updated, but its audit record could not be saved."});
  return NextResponse.json({success:true});
 }
 
@@ -94,9 +95,12 @@ export async function PATCH(req:NextRequest){
  if(!(await canManageApparatus(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to archive assignments."},{status:403});
  const b=await req.json().catch(()=>null);const id=typeof b?.id==="string"?b.id:"";
  if(!id)return NextResponse.json({error:"Assignment ID required."},{status:400});
+ const {data:existing,error:readError}=await db.from("responsibility_assignment_groups").select("id").eq("id",id).eq("department_id",member.departmentId).maybeSingle();
+ if(readError||!existing)return NextResponse.json({error:"Assignment not found."},{status:404});
  const {error}=await db.from("responsibility_assignment_groups").update({archived_at:new Date().toISOString(),archived_by:member.id}).eq("id",id).eq("department_id",member.departmentId);
  if(error)return NextResponse.json({error:"Unable to archive assignment."},{status:500});
- await db.from("responsibility_assignment_audit").insert({department_id:member.departmentId,group_id:id,action:"archived",actor_member_id:member.id,details:{}});
+ const {error:auditError}=await db.from("responsibility_assignment_audit").insert({department_id:member.departmentId,group_id:id,action:"archived",actor_member_id:member.id,details:{}});
+ if(auditError)return NextResponse.json({success:true,auditWarning:"Assignment archived, but its audit record could not be saved."});
  return NextResponse.json({success:true});
 }
 
