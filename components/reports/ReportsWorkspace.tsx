@@ -906,9 +906,9 @@ export default function ReportsWorkspace({
 			}
 
 			if (selectedSource.key === "assignments") {
-				const view = filters.report_view ?? "current";
+				const view = filters.report_view ?? "all";
 				return selectedSource.filters.filter((filter) =>
-					filter.key === "report_view" ||
+					filter.key === "report_view" || filter.key === "assignment_status" ||
 					(view === "firefighter" && filter.key === "member_id") ||
 					(view === "equipment" && filter.key === "report_format")
 				);
@@ -1033,7 +1033,7 @@ export default function ReportsWorkspace({
 
 		const reportFilters = { ...filters };
 		if (selectedSource.key === "assignments") {
-			const reportView = reportFilters.report_view ?? "current";
+			const reportView = reportFilters.report_view ?? "all";
 			if (reportView !== "equipment") reportFilters.equipment_ids = "";
 			if (reportView !== "firefighter") reportFilters.member_id = "all";
 		}
