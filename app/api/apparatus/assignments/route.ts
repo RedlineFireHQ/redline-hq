@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {createSupabaseServerClient} from "@/lib/supabase-server";
 import {getCurrentMember} from "@/lib/current-member";
-import {canManageApparatus} from "@/lib/member-permissions";
+import {canManageResponsibilityAssignments} from "@/lib/member-permissions";
 import {Resend} from "resend";
 const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]??ch));
 const SOURCES:Record<string,{table:string;label:(r:any)=>string}>={
