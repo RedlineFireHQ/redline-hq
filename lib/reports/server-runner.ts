@@ -5922,13 +5922,17 @@ async function runEquipmentAssignmentsReport(
 ): Promise<ReportRunResponse> {
  const { data, error } = await context.supabase
   .from("responsibility_assignment_groups")
-  .select("id,title,start_date,end_date,notes,archived_at,responsibility_assignment_members(member_id,members(first_name,last_name)),responsibility_assignment_assets(asset_type,asset_label)")
+  .select("id,title,start_date,end_date,notes,archived_at,responsibility_assignment_members(member_id,members!responsibility_assignment_members_member_department_fkey(first_name,last_name)),responsibility_assignment_assets(asset_type,asset_id,asset_label)")
   .eq("department_id", context.departmentId)
   .order("start_date", { ascending: false });
- if (error) return buildError("QUERY_ERROR", "Unable to load equipment and asset assignments.");
+ if (error) {
+  console.error("[reports] equipment and asset assignments query failed", { departmentId: context.departmentId, code: error.code, message: error.message, details: error.details, hint: error.hint });
+  return buildError("QUERY_ERROR", "Unable to load equipment and asset assignments.");
+ }
  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
  const memberFilter = request.filters.member_id || "all";
  const statusFilter = request.filters.assignment_status || "all";
+ const equipmentAssetSearch = normalizeText(request.filters.equipment_asset_search).toLocaleLowerCase();
  const search = normalizeText(request.searchTerm).toLocaleLowerCase();
  const rows: ReportRow[] = [];
  for (const group of data ?? []) {
@@ -5945,6 +5949,8 @@ async function runEquipmentAssignmentsReport(
    const memberRelation = Array.isArray(assignmentMember.members) ? assignmentMember.members[0] : assignmentMember.members;
    const firefighter = [memberRelation?.first_name, memberRelation?.last_name].filter(Boolean).join(" ") || "Unknown Member";
    for (const asset of assignedAssets) {
+    const assetSearchable = [asset.asset_label, asset.asset_type, asset.asset_id].filter(Boolean).join(" ").toLocaleLowerCase();
+    if (equipmentAssetSearch && !assetSearchable.includes(equipmentAssetSearch)) continue;
     const row: ReportRow = {
      assignment_name: group.title || "Equipment responsibilities",
      firefighter,
@@ -5962,6 +5968,7 @@ async function runEquipmentAssignmentsReport(
  const filtersApplied: AppliedReportFilter[] = [];
  if (memberFilter !== "all") filtersApplied.push({ label: "Firefighter ID", value: memberFilter });
  if (statusFilter !== "all") filtersApplied.push({ label: "Assignment Status", value: statusFilter });
+ if (equipmentAssetSearch) filtersApplied.push({ label: "Equipment / Asset", value: equipmentAssetSearch });
  return {
   ok: true, comingSoon: false,
   source: { key: source.key, name: source.name, description: source.description },
