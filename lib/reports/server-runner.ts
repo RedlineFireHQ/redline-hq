@@ -5915,71 +5915,123 @@ function resolveDateRange(request: ReportRunRequest):
 	};
 }
 
-async function runEquipmentAssignmentsReport(
- request: ReportRunRequest,
- context: ReportContext,
- source: ReportSourceConfig,
-): Promise<ReportRunResponse> {
- const { data, error } = await context.supabase
+async function runAssignmentsReport(request: ReportRunRequest, context: ReportContext, source: ReportSourceConfig, from: string, toExclusive: string): Promise<ReportRunResponse> {
+ const filters = request.filters ?? {};
+ const view = filters.report_view || "all";
+ const statusFilter = filters.assignment_status || "all";
+ const selectedMember = filters.member_id && filters.member_id !== "all" ? filters.member_id : null;
+ const selectedEquipmentIds = new Set((filters.equipment_ids || "").split(",").filter(Boolean));
+ const reportFormat = filters.report_format === "detail" ? "detail" : "summary";
+ const search = (request.searchTerm || "").trim().toLowerCase();
+ const todayParts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+ const part = (type: string) => todayParts.find((item) => item.type === type)?.value ?? "";
+ const today = `${part("year")}-${part("month")}-${part("day")}`;
+
+ let groupQuery = context.supabase
   .from("responsibility_assignment_groups")
-  .select("id,title,start_date,end_date,notes,archived_at,responsibility_assignment_members!responsibility_assignment_members_group_department_fkey(member_id,members!responsibility_assignment_members_member_department_fkey(first_name,last_name)),responsibility_assignment_assets!responsibility_assignment_assets_group_department_fkey(asset_type,asset_id,asset_label)")
+  .select("id,title,start_date,end_date,notes")
   .eq("department_id", context.departmentId)
-  .order("start_date", { ascending: false });
- if (error) {
-  console.error("[reports] equipment and asset assignments query failed", { departmentId: context.departmentId, code: error.code, message: error.message, details: error.details, hint: error.hint });
-  return buildError("QUERY_ERROR", "Unable to load equipment and asset assignments.");
- }
- const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
- const memberFilter = request.filters.member_id || "all";
- const statusFilter = request.filters.assignment_status || "all";
- const equipmentAssetSearch = normalizeText(request.filters.equipment_asset_search).toLocaleLowerCase();
- const search = normalizeText(request.searchTerm).toLocaleLowerCase();
- const rows: ReportRow[] = [];
- for (const group of data ?? []) {
-  const archived = Boolean(group.archived_at);
-  const past = group.end_date < today;
-  if (statusFilter === "archived" && !archived) continue;
-  if (statusFilter === "active" && (archived || past)) continue;
-  if (statusFilter === "past" && (archived || !past)) continue;
-  if (group.end_date < request.dateRange.from || group.start_date > request.dateRange.to) continue;
-  const assignedMembers = (group.responsibility_assignment_members ?? []) as Array<{ member_id: string; members: { first_name?: string | null; last_name?: string | null } | Array<{ first_name?: string | null; last_name?: string | null }> | null }>;
-  const assignedAssets = (group.responsibility_assignment_assets ?? []) as Array<{ asset_type: string; asset_id?: string | null; asset_label: string }>;
-  for (const assignmentMember of assignedMembers) {
-   if (memberFilter !== "all" && assignmentMember.member_id !== memberFilter) continue;
-   const memberRelation = Array.isArray(assignmentMember.members) ? assignmentMember.members[0] : assignmentMember.members;
-   const firefighter = [memberRelation?.first_name, memberRelation?.last_name].filter(Boolean).join(" ") || "Unknown Member";
-   for (const asset of assignedAssets) {
-    const assetSearchable = [asset.asset_label, asset.asset_type, asset.asset_id].filter(Boolean).join(" ").toLocaleLowerCase();
-    if (equipmentAssetSearch && !assetSearchable.includes(equipmentAssetSearch)) continue;
-    const row: ReportRow = {
-     assignment_name: group.title || "Equipment responsibilities",
-     firefighter,
-     equipment_asset: asset.asset_label || asset.asset_type,
-     start_date: formatDateOnlyLabel(group.start_date),
-     end_date: formatDateOnlyLabel(group.end_date),
-     status: archived ? "Archived" : past ? "Past" : group.start_date > today ? "Upcoming" : "Current",
-     notes: group.notes || "",
-    };
-    if (search && !Object.values(row).some(value => String(value ?? "").toLocaleLowerCase().includes(search))) continue;
-    rows.push(row);
+  .lt("start_date", toExclusive.slice(0, 10))
+  .gte("end_date", from.slice(0, 10));
+ if (statusFilter === "active") groupQuery = groupQuery.gte("end_date", today);
+ if (statusFilter === "expired") groupQuery = groupQuery.lt("end_date", today);
+ const { data: groups, error } = await groupQuery.order("start_date", { ascending: false });
+ if (error) return buildError("QUERY_ERROR", "Unable to load assignment records.");
+
+ const ids = (groups ?? []).map((group) => group.id);
+ const [membersResult, assetsResult] = ids.length ? await Promise.all([
+  context.supabase.from("responsibility_assignment_members").select("group_id,member_id,members!responsibility_assignment_members_member_department_fkey(first_name,last_name)").eq("department_id", context.departmentId).in("group_id", ids),
+  context.supabase.from("responsibility_assignment_assets").select("group_id,asset_type,asset_id,asset_label").eq("department_id", context.departmentId).in("group_id", ids),
+ ]) : [{ data: [], error: null }, { data: [], error: null }];
+ if (membersResult.error || assetsResult.error) return buildError("QUERY_ERROR", "Unable to load assignment details.");
+
+ const detailRows: ReportRow[] = [];
+ for (const group of groups ?? []) {
+  const status = group.start_date > today ? "Upcoming" : group.end_date < today ? "Expired" : "Active";
+  const groupMembers = (membersResult.data ?? []).filter((member: any) => member.group_id === group.id && (!selectedMember || member.member_id === selectedMember));
+  const groupAssets = (assetsResult.data ?? []).filter((asset: any) => asset.group_id === group.id && (selectedEquipmentIds.size === 0 || selectedEquipmentIds.has(`${asset.asset_type}:${asset.asset_id}`)));
+  for (const member of groupMembers) {
+   const relation = Array.isArray(member.members) ? member.members[0] : member.members;
+   const name = [relation?.first_name, relation?.last_name].filter(Boolean).join(" ") || "Unknown Member";
+   for (const asset of groupAssets) {
+    const row: ReportRow = { start_date: group.start_date, end_date: group.end_date, status, firefighter: name, equipment: asset.asset_label, notes: group.notes };
+    if (!search || Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(search))) detailRows.push(row);
    }
   }
  }
- const filtersApplied: AppliedReportFilter[] = [];
- if (memberFilter !== "all") filtersApplied.push({ label: "Firefighter ID", value: memberFilter });
- if (statusFilter !== "all") filtersApplied.push({ label: "Assignment Status", value: statusFilter });
- if (equipmentAssetSearch) filtersApplied.push({ label: "Equipment / Asset", value: equipmentAssetSearch });
+
+ detailRows.sort((left, right) => view === "equipment"
+  ? String(left.equipment ?? "").localeCompare(String(right.equipment ?? ""), undefined, { numeric: true }) || String(right.start_date ?? "").localeCompare(String(left.start_date ?? ""))
+  : view === "firefighter"
+   ? String(left.firefighter ?? "").localeCompare(String(right.firefighter ?? "")) || String(right.start_date ?? "").localeCompare(String(left.start_date ?? ""))
+   : String(right.start_date ?? "").localeCompare(String(left.start_date ?? "")));
+
+ let rows = detailRows;
+ let columns = source.columns;
+ if (view === "equipment" && reportFormat === "summary") {
+  const grouped = new Map<string, { start_date: string | null; end_date: string | null; status: string | null; equipment: string | null; notes: string | null; people: Set<string> }>();
+  for (const row of detailRows) {
+   const key = [row.equipment, row.start_date, row.end_date, row.status, row.notes].map((value) => String(value ?? "")).join("|");
+   const group = grouped.get(key) ?? { start_date: row.start_date == null ? null : String(row.start_date), end_date: row.end_date == null ? null : String(row.end_date), status: row.status == null ? null : String(row.status), equipment: row.equipment == null ? null : String(row.equipment), notes: row.notes == null ? null : String(row.notes), people: new Set<string>() };
+   group.people.add(String(row.firefighter ?? "Unknown Member"));
+   grouped.set(key, group);
+  }
+  rows = Array.from(grouped.values()).map((group) => ({
+   equipment: group.equipment,
+   responsible_firefighters: Array.from(group.people).sort((left, right) => left.localeCompare(right)).join(", "),
+   start_date: group.start_date,
+   end_date: group.end_date,
+   status: group.status,
+   notes: group.notes,
+  }));
+  columns = [
+   { key: "equipment", label: "Apparatus / Equipment" },
+   { key: "responsible_firefighters", label: "Responsible Firefighters" },
+   { key: "start_date", label: "Start Date" },
+   { key: "end_date", label: "End Date" },
+   { key: "status", label: "Status" },
+   { key: "notes", label: "Notes" },
+  ];
+ }
+
+ const pageSize = request.pageSize === 0 ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.min(Number(request.pageSize) || 50, 200));
+ const page = Math.max(1, Number(request.page) || 1);
+ const offset = (page - 1) * pageSize;
+ const filtersApplied: { label: string; value: string }[] = [];
+ if (view !== "all") filtersApplied.push({ label: "Report View", value: view === "equipment" ? "By Equipment" : "By Firefighter" });
+ if (statusFilter !== "all") filtersApplied.push({ label: "Assignment Status", value: statusFilter === "active" ? "Active Assignments (including upcoming)" : "Expired Assignments" });
+ if (selectedMember) {
+  const match = (membersResult.data ?? []).find((member: any) => member.member_id === selectedMember);
+  const relation = match ? (Array.isArray(match.members) ? match.members[0] : match.members) : null;
+  filtersApplied.push({ label: "Firefighter", value: [relation?.first_name, relation?.last_name].filter(Boolean).join(" ") });
+ }
+ if (selectedEquipmentIds.size > 0) {
+  const selectedLabels = Array.from(new Set((assetsResult.data ?? []).filter((asset: any) => selectedEquipmentIds.has(`${asset.asset_type}:${asset.asset_id}`)).map((asset: any) => String(asset.asset_label ?? "")).filter(Boolean)));
+  filtersApplied.push({ label: "Selected Equipment", value: selectedLabels.join(", ") || `${selectedEquipmentIds.size} selected item(s)` });
+ }
+ if (view === "equipment") filtersApplied.push({ label: "Report Format", value: reportFormat === "summary" ? "Compact Equipment Summary" : "Individual Responsibility Detail" });
+
+ const periodEnd = new Date(new Date(toExclusive).getTime() - 86400000).toISOString().slice(0, 10);
  return {
-  ok: true, comingSoon: false,
+  ok: true,
+  comingSoon: false,
   source: { key: source.key, name: source.name, description: source.description },
   departmentName: context.departmentName,
   generatedAt: new Date().toISOString(),
-  period: { from: request.dateRange.from, to: request.dateRange.to, label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to), basisLabel: "Assignment Date Range (overlapping assignments)" },
-  filtersApplied, columns: source.columns, rows, totalRows: rows.length,
-  page: 1, pageSize: rows.length,
+  period: {
+   from: from.slice(0, 10),
+   to: periodEnd,
+   label: formatReportPeriodLabel(from.slice(0, 10), periodEnd),
+   basisLabel: "Assignment Date Range",
+  },
+  filtersApplied,
+  columns,
+  rows: rows.slice(offset, offset + pageSize),
+  totalRows: rows.length,
+  page,
+  pageSize,
  };
 }
-
 export async function runReport(
 	request: ReportRunRequest,
 	context: ReportContext,
@@ -6027,8 +6079,8 @@ export async function runReport(
 		};
 	}
 
-	if (source.key === "equipment-assignments") {
-		return runEquipmentAssignmentsReport(request, context, source);
+	if (source.key === "assignments") {
+		return runAssignmentsReport(request, context, source, utcBounds.fromIso, utcBounds.toExclusiveIso);
 	}
 
 	if (source.key === "deficiencies") {
