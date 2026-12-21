@@ -2,6 +2,7 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import MobileWeatherPanel from "@/components/mobile/MobileWeatherPanel";
+import MyResponsibilitiesPanel from "@/components/command-center-v3/MyResponsibilitiesPanel";
 import {
 	Activity,
 	ShieldCheck,
@@ -815,6 +816,8 @@ export default async function MobilePage() {
 							/>
 						))}
 					</div>
+
+					<MyResponsibilitiesPanel compact />
 
 					<MobileWeatherPanel />
 				</div>
