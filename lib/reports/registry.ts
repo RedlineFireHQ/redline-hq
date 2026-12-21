@@ -3,6 +3,26 @@ import { MAINTENANCE_TYPE_OPTIONS } from "@/lib/maintenance";
 
 export const REPORT_SOURCES: ReportSourceConfig[] = [
 	{
+		key: "equipment-assignments",
+		name: "Equipment and Asset Assignments",
+		description: "Assigned firefighters, equipment and assets, responsibility dates, and assignment status.",
+		availability: "available",
+		filters: [
+			{ key: "member_id", label: "Firefighter", type: "select", options: [{ value: "all", label: "All Firefighters" }] },
+			{ key: "assignment_status", label: "Assignment Status", type: "select", options: [{ value: "all", label: "All Assignments" }, { value: "active", label: "Current / Upcoming" }, { value: "archived", label: "Archived" }, { value: "past", label: "Past" }] },
+		],
+		columns: [
+			{ key: "assignment_name", label: "Assignment" },
+			{ key: "firefighter", label: "Responsible Firefighter" },
+			{ key: "equipment_asset", label: "Equipment / Asset" },
+			{ key: "start_date", label: "Start Date" },
+			{ key: "end_date", label: "End Date" },
+			{ key: "status", label: "Status" },
+			{ key: "notes", label: "Notes" },
+		],
+	},
+
+	{
 		key: "deficiencies",
 		name: "Deficiencies",
 		description: "Status, priority, and apparatus-linked deficiency records.",
