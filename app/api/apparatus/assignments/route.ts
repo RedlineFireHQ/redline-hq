@@ -18,7 +18,7 @@ const SOURCES:Record<string,{table:string;label:(r:any)=>string}>={
 export async function POST(req:NextRequest){
  const db=await createSupabaseServerClient();const member=await getCurrentMember(db);
  if(!member?.departmentId)return NextResponse.json({error:"Department membership required."},{status:401});
- if(!(await canManageApparatus(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to create assignments."},{status:403});
+ if(!(await canManageResponsibilityAssignments(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to create assignments."},{status:403});
  const b=await req.json().catch(()=>null);const memberIds:string[]=Array.isArray(b?.memberIds)?Array.from(new Set<string>(b.memberIds.filter((x:unknown):x is string=>typeof x==="string"))):[];const assets: Array<{type:string;id:string}>=Array.isArray(b?.assets)?b.assets:[];
  const startDate=typeof b?.startDate==="string"?b.startDate:"",endDate=typeof b?.endDate==="string"?b.endDate:"";
  if(!memberIds.length||!assets.length||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(startDate)||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(endDate)||endDate<startDate)return NextResponse.json({error:"Select at least one firefighter, one asset, and a valid date range."},{status:400});
@@ -72,7 +72,7 @@ export async function POST(req:NextRequest){
 export async function PUT(req:NextRequest){
  const db=await createSupabaseServerClient();const member=await getCurrentMember(db);
  if(!member?.departmentId)return NextResponse.json({error:"Department membership required."},{status:401});
- if(!(await canManageApparatus(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to edit assignments."},{status:403});
+ if(!(await canManageResponsibilityAssignments(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to edit assignments."},{status:403});
  const b=await req.json().catch(()=>null);const id=typeof b?.id==="string"?b.id:"";
  const memberIds:string[]=Array.isArray(b?.memberIds)?Array.from(new Set<string>(b.memberIds.filter((x:unknown):x is string=>typeof x==="string"))):[];
  const assets:Array<{type:string;id:string}>=Array.isArray(b?.assets)?b.assets:[];
@@ -100,7 +100,7 @@ export async function PUT(req:NextRequest){
 export async function PATCH(req:NextRequest){
  const db=await createSupabaseServerClient();const member=await getCurrentMember(db);
  if(!member?.departmentId)return NextResponse.json({error:"Department membership required."},{status:401});
- if(!(await canManageApparatus(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to archive assignments."},{status:403});
+ if(!(await canManageResponsibilityAssignments(db,member.departmentId,member.role)))return NextResponse.json({error:"You do not have permission to archive assignments."},{status:403});
  const b=await req.json().catch(()=>null);const id=typeof b?.id==="string"?b.id:"";
  if(!id)return NextResponse.json({error:"Assignment ID required."},{status:400});
  const {data:existing,error:readError}=await db.from("responsibility_assignment_groups").select("id").eq("id",id).eq("department_id",member.departmentId).maybeSingle();
