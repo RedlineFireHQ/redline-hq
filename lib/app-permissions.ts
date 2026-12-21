@@ -27,6 +27,7 @@ export const APP_PERMISSION_KEYS = [
   "training_review",
   "training_review_management",
   "apparatus_management",
+  "responsibility_assignment_management",
   "apparatus_checks_management",
   "pump_testing_management",
   "maintenance_management",
