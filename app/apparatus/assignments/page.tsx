@@ -10,7 +10,7 @@ export default async function AssignmentsPage() {
  if(!member?.departmentId) return <PageLayout><p className="text-neutral-300">Select a department to view assignments.</p></PageLayout>;
  const d=member.departmentId;
  const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
- const permission=await canManageApparatus(db,d,member.role);
+ const permission=await canManageResponsibilityAssignments(db,d,member.role);
  if(permission){
   const {data:expired}=await db.from('responsibility_assignment_groups').select('id').eq('department_id',d).is('archived_at',null).lt('end_date',today);
   if(expired?.length){const ids=expired.map(x=>x.id);await db.from('responsibility_assignment_groups').update({archived_at:new Date().toISOString(),archived_by:member.id}).in('id',ids).eq('department_id',d);await db.from('responsibility_assignment_audit').insert(ids.map(group_id=>({department_id:d,group_id,action:'archived',actor_member_id:member.id,details:{reason:'Assignment end date passed'}})));}
