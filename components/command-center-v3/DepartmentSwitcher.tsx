@@ -26,42 +26,25 @@ export default function DepartmentSwitcher() {
   const activeDepartmentId = department?.id ?? "";
 
   const loadDepartments = useCallback(async () => {
-    if (!authUserId) {
-      setOptions([]);
-      return;
-    }
-
-    const { data: platformAdmin } = await supabase.rpc("is_platform_admin" as never);
-    if (platformAdmin === true) {
-      setIsPlatformAdmin(true);
-      const { data, error: loadError } = await supabase
-        .from("departments")
-        .select("id, name")
-        .order("name", { ascending: true });
-      if (loadError) {
-        setOptions([]);
-        return;
-      }
-      setOptions((data ?? []).map((row) => ({
-        id: typeof row?.id === "string" ? row.id : "",
-        name: typeof row?.name === "string" ? row.name : "",
-      })).filter((row) => row.id && row.name));
-      return;
-    }
-
+    setOptions([]);
     setIsPlatformAdmin(false);
-    const response = await fetch(isPlatformAdmin ? "/api/platform/active-department" : "/api/auth/set-active-department", { cache: "no-store" });
-    const result = await response.json().catch(() => null) as {
-      ok?: boolean;
-      departments?: DepartmentOption[];
-    } | null;
-    if (!response.ok || !result?.ok || !Array.isArray(result.departments)) {
+    if (!authUserId) return;
+
+    const { data: platformAdmin, error: platformAdminError } = await supabase.rpc("is_platform_admin" as never);
+    if (platformAdminError || platformAdmin !== true) return;
+    setIsPlatformAdmin(true);
+    const { data, error: loadError } = await supabase
+      .from("departments")
+      .select("id, name")
+      .order("name", { ascending: true });
+    if (loadError) {
       setOptions([]);
       return;
     }
-    setOptions(result.departments.filter((row) =>
-      typeof row?.id === "string" && typeof row?.name === "string"
-    ));
+    setOptions((data ?? []).map((row) => ({
+      id: typeof row?.id === "string" ? row.id : "",
+      name: typeof row?.name === "string" ? row.name : "",
+    })).filter((row) => row.id && row.name));
   }, [authUserId]);
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -155,7 +138,7 @@ export default function DepartmentSwitcher() {
   }
 
   // Single-department (or loading) users don't need a switcher.
-  if (isLoading || options.length === 0 || (options.length === 1 && Boolean(activeDepartmentId))) {
+  if (isLoading || !isPlatformAdmin || options.length <= 1 || !activeDepartmentId) {
     return null;
   }
 
