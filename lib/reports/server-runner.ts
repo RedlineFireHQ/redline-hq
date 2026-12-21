@@ -5922,7 +5922,7 @@ async function runEquipmentAssignmentsReport(
 ): Promise<ReportRunResponse> {
  const { data, error } = await context.supabase
   .from("responsibility_assignment_groups")
-  .select("id,title,start_date,end_date,notes,archived_at,responsibility_assignment_members(member_id,members!responsibility_assignment_members_member_department_fkey(first_name,last_name)),responsibility_assignment_assets(asset_type,asset_id,asset_label)")
+  .select("id,title,start_date,end_date,notes,archived_at,responsibility_assignment_members!responsibility_assignment_members_group_department_fkey(member_id,members!responsibility_assignment_members_member_department_fkey(first_name,last_name)),responsibility_assignment_assets(asset_type,asset_id,asset_label)")
   .eq("department_id", context.departmentId)
   .order("start_date", { ascending: false });
  if (error) {
