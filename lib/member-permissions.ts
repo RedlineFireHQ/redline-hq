@@ -163,6 +163,14 @@ export async function canManagePersonnel(
   return Boolean(data as RpcBooleanRow);
 }
 
+export async function canManageResponsibilityAssignments(
+  supabase: SupabaseClient,
+  departmentId: string,
+  role: unknown,
+): Promise<boolean> {
+  return hasDepartmentPermission(supabase, departmentId, role, "responsibility_assignment_management");
+}
+
 export async function canManageApparatus(
   supabase: SupabaseClient,
   departmentId: string,
