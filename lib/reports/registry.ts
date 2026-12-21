@@ -3,27 +3,6 @@ import { MAINTENANCE_TYPE_OPTIONS } from "@/lib/maintenance";
 
 export const REPORT_SOURCES: ReportSourceConfig[] = [
 	{
-		key: "equipment-assignments",
-		name: "Equipment and Asset Assignments",
-		description: "Assigned firefighters, equipment and assets, responsibility dates, and assignment status.",
-		availability: "available",
-		filters: [
-			{ key: "member_id", label: "Firefighter", type: "select", options: [{ value: "all", label: "All Firefighters" }] },
-			{ key: "assignment_status", label: "Assignment Status", type: "select", options: [{ value: "all", label: "All Assignments" }, { value: "active", label: "Current / Upcoming" }, { value: "archived", label: "Archived" }, { value: "past", label: "Past" }] },
-			{ key: "equipment_asset_search", label: "Equipment / Asset", type: "text", placeholder: "Search equipment name, number, or asset..." },
-		],
-		columns: [
-			{ key: "assignment_name", label: "Assignment" },
-			{ key: "firefighter", label: "Responsible Firefighter" },
-			{ key: "equipment_asset", label: "Equipment / Asset" },
-			{ key: "start_date", label: "Start Date" },
-			{ key: "end_date", label: "End Date" },
-			{ key: "status", label: "Status" },
-			{ key: "notes", label: "Notes" },
-		],
-	},
-
-	{
 		key: "deficiencies",
 		name: "Deficiencies",
 		description: "Status, priority, and apparatus-linked deficiency records.",
@@ -943,7 +922,57 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 			{ key: "overall_status", label: "Overall Status" },
 			{ key: "evaluator", label: "Evaluator" },
 		],
-	}
+	},
+	{
+		key: "assignments",
+		name: "Equipment and Asset Assignments",
+		description: "Review equipment and asset assignments by date, equipment, or firefighter.",
+		availability: "available",
+		filters: [
+			{
+				key: "report_view",
+				label: "Report View",
+				type: "select",
+				options: [
+					{ value: "all", label: "All Assignments" },
+					{ value: "equipment", label: "By Equipment" },
+					{ value: "firefighter", label: "By Firefighter" },
+				],
+			},
+			{
+				key: "assignment_status",
+				label: "Assignment Status",
+				type: "select",
+				options: [
+					{ value: "all", label: "All Assignments" },
+					{ value: "active", label: "Active Assignments" },
+					{ value: "expired", label: "Expired Assignments" },
+				],
+			},
+			{
+				key: "member_id",
+				label: "Firefighter",
+				type: "select",
+				options: [{ value: "all", label: "All Firefighters" }],
+			},
+			{
+				key: "report_format",
+				label: "Report Format",
+				type: "select",
+				options: [
+					{ value: "summary", label: "Compact Equipment Summary" },
+					{ value: "detail", label: "Individual Assignment Detail" },
+				],
+			},
+		],
+		columns: [
+			{ key: "start_date", label: "Start Date" },
+			{ key: "end_date", label: "End Date" },
+			{ key: "firefighter", label: "Responsible Firefighter" },
+			{ key: "equipment", label: "Apparatus / Equipment" },
+			{ key: "notes", label: "Notes" },
+		],
+	},
 ];
 
 export function getReportSourceConfig(categoryKey: string) {
