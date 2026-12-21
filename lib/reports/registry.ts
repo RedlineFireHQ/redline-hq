@@ -10,6 +10,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 		filters: [
 			{ key: "member_id", label: "Firefighter", type: "select", options: [{ value: "all", label: "All Firefighters" }] },
 			{ key: "assignment_status", label: "Assignment Status", type: "select", options: [{ value: "all", label: "All Assignments" }, { value: "active", label: "Current / Upcoming" }, { value: "archived", label: "Archived" }, { value: "past", label: "Past" }] },
+			{ key: "equipment_asset_search", label: "Equipment / Asset", type: "text", placeholder: "Search equipment name, number, or asset..." },
 		],
 		columns: [
 			{ key: "assignment_name", label: "Assignment" },
