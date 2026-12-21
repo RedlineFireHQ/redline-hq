@@ -2,7 +2,7 @@ import Link from "next/link";
 import PageLayout from "@/components/layout/PageLayout";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getCurrentMember } from "@/lib/current-member";
-import { canManageApparatus } from "@/lib/member-permissions";
+import { canManageResponsibilityAssignments } from "@/lib/member-permissions";
 import AssignmentsManager from "./AssignmentsManager";
 
 export default async function AssignmentsPage() {
