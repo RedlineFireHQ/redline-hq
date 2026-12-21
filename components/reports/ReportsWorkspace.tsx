@@ -650,7 +650,7 @@ export default function ReportsWorkspace({
 
 		const visibleSources = REPORT_SOURCES.filter((source) => (source.key !== "red-oak-ems-competency" || isRedOakDepartment) && (source.key !== "physicals" || canViewPhysicals) && (source.key !== "ltfr-leave-tracker" || isLewisTownshipDepartment));
 		return visibleSources.map((source) => {
-			if (source.key !== "red-oak-ems-competency" && source.key !== "scba-mask-fit" && source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory" && source.key !== "meetings" && source.key !== "physicals" && source.key !== "ltfr-leave-tracker" && source.key !== "assignments") {
+			if (source.key !== "red-oak-ems-competency" && source.key !== "scba-mask-fit" && source.key !== "training" && source.key !== "certifications" && source.key !== "maintenance" && source.key !== "apparatus" && source.key !== "personnel" && source.key !== "ems" && source.key !== "inspections" && source.key !== "activity" && source.key !== "inventory" && source.key !== "meetings" && source.key !== "physicals" && source.key !== "ltfr-leave-tracker" && source.key !== "equipment-assignments") {
 				return source;
 			}
 
@@ -905,7 +905,7 @@ export default function ReportsWorkspace({
 				return getVisibleInspectionsFilters(selectedSource, inspectionsReportTypeValue);
 			}
 
-			if (selectedSource.key === "assignments") {
+			if (selectedSource.key === "equipment-assignments") {
 				const view = filters.report_view ?? "all";
 				return selectedSource.filters.filter((filter) =>
 					filter.key === "report_view" || filter.key === "assignment_status" ||
@@ -1032,7 +1032,7 @@ export default function ReportsWorkspace({
 		}
 
 		const reportFilters = { ...filters };
-		if (selectedSource.key === "assignments") {
+		if (selectedSource.key === "equipment-assignments") {
 			const reportView = reportFilters.report_view ?? "all";
 			if (reportView !== "equipment") reportFilters.equipment_ids = "";
 			if (reportView !== "firefighter") reportFilters.member_id = "all";
@@ -1264,14 +1264,14 @@ export default function ReportsWorkspace({
 											<FilterInput
 												definition={definition}
 												value={filters[definition.key] ?? ""}
-												onChange={(value) => setFilters((current) => selectedSource.key === "assignments" && definition.key === "report_view" ? { ...current, report_view: value, equipment_ids: "", member_id: "all" } : { ...current, [definition.key]: value })}
+												onChange={(value) => setFilters((current) => selectedSource.key === "equipment-assignments" && definition.key === "report_view" ? { ...current, report_view: value, equipment_ids: "", member_id: "all" } : { ...current, [definition.key]: value })}
 											/>
 										</div>
 									</div>
 								);
 							})}
 						</div>
-						{selectedSource.key === "assignments" && filters.report_view === "equipment" ? <div className="mt-3"><AssignmentEquipmentFilter value={filters.equipment_ids ?? ""} onChange={(value) => setFilters((current) => ({ ...current, equipment_ids: value }))} equipment={assignmentEquipment}/></div> : null}
+						{selectedSource.key === "equipment-assignments" && filters.report_view === "equipment" ? <div className="mt-3"><AssignmentEquipmentFilter value={filters.equipment_ids ?? ""} onChange={(value) => setFilters((current) => ({ ...current, equipment_ids: value }))} equipment={assignmentEquipment}/></div> : null}
 					</div>
 				) : null}
 
