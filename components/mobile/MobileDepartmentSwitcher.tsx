@@ -13,16 +13,14 @@ type DepartmentOption = {
 };
 
 /**
- * Mobile department selector. Mirrors the desktop DepartmentSwitcher but is
- * self-contained and styled for the mobile "More" sheet. It only appears when
- * the user belongs to more than one department, and reuses the existing
- * server-side /api/auth/set-active-department route which verifies membership
- * before writing the redline_active_department_id cookie.
+ * Mobile department selector for verified Redline HQ platform administrators only.
+ * Ordinary department accounts never receive cross-tenant switching controls.
  */
 export default function MobileDepartmentSwitcher({ onSwitch }: { onSwitch?: () => void }) {
   const router = useRouter();
   const { user, department, isLoading, refreshSession } = useAuth();
   const [options, setOptions] = useState<DepartmentOption[]>([]);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [isSwitching, setIsSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,40 +28,17 @@ export default function MobileDepartmentSwitcher({ onSwitch }: { onSwitch?: () =
   const activeDepartmentId = department?.id ?? "";
 
   const loadDepartments = useCallback(async () => {
-    if (!authUserId) {
-      setOptions([]);
-      return;
-    }
+    setOptions([]);
+    setIsPlatformAdmin(false);
+    if (!authUserId) return;
 
-    // RLS scopes this to the user's own membership rows.
-    const { data, error: loadError } = await supabase
-      .from("members")
-      .select("department_id")
-      .eq("auth_user_id", authUserId)
-      .eq("active", true);
-
-    if (loadError) {
-      setOptions([]);
-      return;
-    }
-
-    const departmentIds = Array.from(
-      new Set(
-        (data ?? [])
-          .map((row) => (typeof row?.department_id === "string" ? row.department_id : ""))
-          .filter((id) => id.length > 0),
-      ),
-    );
-
-    if (departmentIds.length === 0) {
-      setOptions([]);
-      return;
-    }
+    const { data: platformAdmin, error: platformAdminError } = await supabase.rpc("is_platform_admin" as never);
+    if (platformAdminError || platformAdmin !== true) return;
+    setIsPlatformAdmin(true);
 
     const { data: departmentRows, error: departmentError } = await supabase
       .from("departments")
       .select("id, name")
-      .in("id", departmentIds)
       .order("name", { ascending: true });
 
     if (departmentError) {
@@ -71,14 +46,10 @@ export default function MobileDepartmentSwitcher({ onSwitch }: { onSwitch?: () =
       return;
     }
 
-    setOptions(
-      (departmentRows ?? [])
-        .map((row) => ({
-          id: typeof row?.id === "string" ? row.id : "",
-          name: typeof row?.name === "string" ? row.name : "",
-        }))
-        .filter((row) => row.id && row.name),
-    );
+    setOptions((departmentRows ?? []).map((row) => ({
+      id: typeof row?.id === "string" ? row.id : "",
+      name: typeof row?.name === "string" ? row.name : "",
+    })).filter((row) => row.id && row.name));
   }, [authUserId]);
 
   useEffect(() => {
@@ -100,7 +71,8 @@ export default function MobileDepartmentSwitcher({ onSwitch }: { onSwitch?: () =
     setError(null);
 
     try {
-      const response = await fetch("/api/auth/set-active-department", {
+      if (!isPlatformAdmin) return;
+      const response = await fetch("/api/platform/active-department", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ departmentId: nextDepartmentId }),
@@ -146,7 +118,7 @@ export default function MobileDepartmentSwitcher({ onSwitch }: { onSwitch?: () =
   }
 
   // Single-department (or loading) users don't need a selector.
-  if (isLoading || options.length <= 1) {
+  if (isLoading || !isPlatformAdmin || options.length <= 1 || !activeDepartmentId) {
     return null;
   }
 
