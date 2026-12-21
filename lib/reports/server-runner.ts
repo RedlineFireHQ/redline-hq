@@ -5943,7 +5943,7 @@ async function runEquipmentAssignmentsReport(
   if (statusFilter === "past" && (archived || !past)) continue;
   if (group.end_date < request.dateRange.from || group.start_date > request.dateRange.to) continue;
   const assignedMembers = (group.responsibility_assignment_members ?? []) as Array<{ member_id: string; members: { first_name?: string | null; last_name?: string | null } | Array<{ first_name?: string | null; last_name?: string | null }> | null }>;
-  const assignedAssets = (group.responsibility_assignment_assets ?? []) as Array<{ asset_type: string; asset_label: string }>;
+  const assignedAssets = (group.responsibility_assignment_assets ?? []) as Array<{ asset_type: string; asset_id?: string | null; asset_label: string }>;
   for (const assignmentMember of assignedMembers) {
    if (memberFilter !== "all" && assignmentMember.member_id !== memberFilter) continue;
    const memberRelation = Array.isArray(assignmentMember.members) ? assignmentMember.members[0] : assignmentMember.members;
