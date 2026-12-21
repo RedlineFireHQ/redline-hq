@@ -924,7 +924,7 @@ export const REPORT_SOURCES: ReportSourceConfig[] = [
 		],
 	},
 	{
-		key: "assignments",
+		key: "equipment-assignments",
 		name: "Equipment and Asset Assignments",
 		description: "Review equipment and asset assignments by date, equipment, or firefighter.",
 		availability: "available",
