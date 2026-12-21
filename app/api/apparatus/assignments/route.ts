@@ -53,7 +53,10 @@ export async function POST(req:NextRequest){
     const departmentName=departmentResult.data?.name||"Your department";
     const subject="Redline HQ - New equipment responsibility assignment";
     const assetsText=assetRows.map(x=>x.asset_label).join(", ");
-    const validRecipients=(recipients??[]).filter(x=>typeof x.email==="string"&&x.email.includes("@"));
+    // Email only the personnel explicitly selected for this assignment.
+    // Keep this allow-list check even though the database query is also scoped by memberIds.
+    const selectedMemberIds=new Set(memberIds);
+    const validRecipients=(recipients??[]).filter(x=>selectedMemberIds.has(x.id)&&typeof x.email==="string"&&x.email.includes("@"));
     if(validRecipients.length===0){emailStatus="failed";}
     else{
      const results=await Promise.all(validRecipients.map(x=>resend.emails.send({from:sender,to:x.email,subject,text:`Hello ${x.first_name},\n\nYou have been assigned responsibility for ${assetsText}.\nDepartment: ${departmentName}\nDates: ${startDate} through ${endDate}\n\nOpen Redline HQ: https://redlinefirehq.com/apparatus/assignments`,html:"<p>Hello "+escapeHtml(String(x.first_name||""))+",</p><p>You have been assigned responsibility for <strong>"+escapeHtml(assetsText)+"</strong>.</p><p>Department: "+escapeHtml(departmentName)+"<br>Dates: "+startDate+" through "+endDate+"</p><p><a href='https://redlinefirehq.com/apparatus/assignments'>Open Redline HQ</a></p>"},{idempotencyKey:"equipment-assignment-"+group.id+"-"+x.id})));
