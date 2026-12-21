@@ -5915,6 +5915,64 @@ function resolveDateRange(request: ReportRunRequest):
 	};
 }
 
+async function runEquipmentAssignmentsReport(
+ request: ReportRunRequest,
+ context: ReportContext,
+ source: ReportSourceConfig,
+): Promise<ReportRunResponse> {
+ const { data, error } = await context.supabase
+  .from("responsibility_assignment_groups")
+  .select("id,title,start_date,end_date,notes,archived_at,responsibility_assignment_members(member_id,members(first_name,last_name)),responsibility_assignment_assets(asset_type,asset_label)")
+  .eq("department_id", context.departmentId)
+  .order("start_date", { ascending: false });
+ if (error) return buildError("QUERY_ERROR", "Unable to load equipment and asset assignments.");
+ const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+ const memberFilter = request.filters.member_id || "all";
+ const statusFilter = request.filters.assignment_status || "all";
+ const search = normalizeText(request.searchTerm).toLocaleLowerCase();
+ const rows: ReportRow[] = [];
+ for (const group of data ?? []) {
+  const archived = Boolean(group.archived_at);
+  const past = group.end_date < today;
+  if (statusFilter === "archived" && !archived) continue;
+  if (statusFilter === "active" && (archived || past)) continue;
+  if (statusFilter === "past" && (archived || !past)) continue;
+  if (group.end_date < request.dateRange.from || group.start_date > request.dateRange.to) continue;
+  const assignedMembers = (group.responsibility_assignment_members ?? []) as Array<{ member_id: string; members: { first_name?: string | null; last_name?: string | null } | Array<{ first_name?: string | null; last_name?: string | null }> | null }>;
+  const assignedAssets = (group.responsibility_assignment_assets ?? []) as Array<{ asset_type: string; asset_label: string }>;
+  for (const assignmentMember of assignedMembers) {
+   if (memberFilter !== "all" && assignmentMember.member_id !== memberFilter) continue;
+   const memberRelation = Array.isArray(assignmentMember.members) ? assignmentMember.members[0] : assignmentMember.members;
+   const firefighter = [memberRelation?.first_name, memberRelation?.last_name].filter(Boolean).join(" ") || "Unknown Member";
+   for (const asset of assignedAssets) {
+    const row: ReportRow = {
+     assignment_name: group.title || "Equipment responsibilities",
+     firefighter,
+     equipment_asset: asset.asset_label || asset.asset_type,
+     start_date: formatDateOnlyLabel(group.start_date),
+     end_date: formatDateOnlyLabel(group.end_date),
+     status: archived ? "Archived" : past ? "Past" : group.start_date > today ? "Upcoming" : "Current",
+     notes: group.notes || "",
+    };
+    if (search && !Object.values(row).some(value => String(value ?? "").toLocaleLowerCase().includes(search))) continue;
+    rows.push(row);
+   }
+  }
+ }
+ const filtersApplied: AppliedReportFilter[] = [];
+ if (memberFilter !== "all") filtersApplied.push({ label: "Firefighter ID", value: memberFilter });
+ if (statusFilter !== "all") filtersApplied.push({ label: "Assignment Status", value: statusFilter });
+ return {
+  ok: true, comingSoon: false,
+  source: { key: source.key, name: source.name, description: source.description },
+  departmentName: context.departmentName,
+  generatedAt: new Date().toISOString(),
+  period: { from: request.dateRange.from, to: request.dateRange.to, label: formatReportPeriodLabel(request.dateRange.from, request.dateRange.to), basisLabel: "Assignment Date Range (overlapping assignments)" },
+  filtersApplied, columns: source.columns, rows, totalRows: rows.length,
+  page: 1, pageSize: rows.length,
+ };
+}
+
 export async function runReport(
 	request: ReportRunRequest,
 	context: ReportContext,
@@ -5960,6 +6018,10 @@ export async function runReport(
 			pageSize: 0,
 			message: "This report is coming soon.",
 		};
+	}
+
+	if (source.key === "equipment-assignments") {
+		return runEquipmentAssignmentsReport(request, context, source);
 	}
 
 	if (source.key === "deficiencies") {
