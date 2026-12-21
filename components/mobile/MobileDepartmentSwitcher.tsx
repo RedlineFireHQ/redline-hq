@@ -63,7 +63,7 @@ export default function MobileDepartmentSwitcher({ onSwitch }: { onSwitch?: () =
   }, [loadDepartments]);
 
   async function handleSelect(nextDepartmentId: string) {
-    if (!nextDepartmentId || nextDepartmentId === activeDepartmentId || isSwitching) {
+    if (!isPlatformAdmin || !nextDepartmentId || nextDepartmentId === activeDepartmentId || isSwitching) {
       return;
     }
 
@@ -71,7 +71,6 @@ export default function MobileDepartmentSwitcher({ onSwitch }: { onSwitch?: () =
     setError(null);
 
     try {
-      if (!isPlatformAdmin) return;
       const response = await fetch("/api/platform/active-department", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
