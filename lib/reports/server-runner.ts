@@ -6079,7 +6079,7 @@ export async function runReport(
 		};
 	}
 
-	if (source.key === "assignments") {
+	if (source.key === "equipment-assignments") {
 		return runAssignmentsReport(request, context, source, utcBounds.fromIso, utcBounds.toExclusiveIso);
 	}
 
