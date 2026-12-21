@@ -5,7 +5,6 @@ import MissionPanel from "./TodaysReadinessPanel";
 import MyReadinessPanel from "./MyReadinessPanel";
 import TrainingPanel from "./TrainingPanel";
 import MyResponsibilitiesPanel from "./MyResponsibilitiesPanel";
-import MyResponsibilitiesPanel from "./MyResponsibilitiesPanel";
 import ApparatusPanel from "./ApparatusPanel";
 import WeatherPanel from "./WeatherPanel";
 import ActivityPanel from "./ActivityPanel";
