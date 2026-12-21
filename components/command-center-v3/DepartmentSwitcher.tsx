@@ -33,22 +33,18 @@ export default function DepartmentSwitcher() {
     const { data: platformAdmin, error: platformAdminError } = await supabase.rpc("is_platform_admin" as never);
     if (platformAdminError || platformAdmin !== true) return;
     setIsPlatformAdmin(true);
-    {
-      setIsPlatformAdmin(true);
-      const { data, error: loadError } = await supabase
-        .from("departments")
-        .select("id, name")
-        .order("name", { ascending: true });
-      if (loadError) {
-        setOptions([]);
-        return;
-      }
-      setOptions((data ?? []).map((row) => ({
-        id: typeof row?.id === "string" ? row.id : "",
-        name: typeof row?.name === "string" ? row.name : "",
-      })).filter((row) => row.id && row.name));
+    const { data, error: loadError } = await supabase
+      .from("departments")
+      .select("id, name")
+      .order("name", { ascending: true });
+    if (loadError) {
+      setOptions([]);
       return;
     }
+    setOptions((data ?? []).map((row) => ({
+      id: typeof row?.id === "string" ? row.id : "",
+      name: typeof row?.name === "string" ? row.name : "",
+    })).filter((row) => row.id && row.name));
   }, [authUserId]);
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
